@@ -8,17 +8,17 @@
     <language>en</language>
     <lastBuildDate>Sat, 28 Nov 2026 00:00:00 GMT</lastBuildDate>
     <item>
-      <title>A globe made of gems, in three.js</title>
+      <title>Lapidary: setting a globe, a Pokémon, or any 3D model with gemstones in three.js</title>
       <link>https://briancaffey.github.io/2026/11/28/a-globe-made-of-gems</link>
       <guid isPermaLink="true">https://briancaffey.github.io/2026/11/28/a-globe-made-of-gems</guid>
       <pubDate>Sat, 28 Nov 2026 00:00:00 GMT</pubDate>
-      <description>A globe covered in about 1,700 cut stones: sapphire oceans, emerald forests, a ruby for every big city. The stones are packed so they touch without overlapping, and a custom shader follows light through each one, live in the browser.</description>
+      <description>A small engine that covers any surface in cut stones that touch but never overlap, and a shader that follows light through each one. It is used here for a globe of the Earth with coastlines, sea floor and summits, for figures cut from 3D models, and for a stone picker with 60 gems and 23 cuts.</description>
       <category>threejs</category>
       <category>webgl</category>
       <category>3d</category>
       <category>graphics</category>
-      <category>blender</category>
       <category>shaders</category>
+      <category>ai</category>
     </item>
     <item>
       <title>Hermes Agent on Azure: traces, logs and metrics in Azure Monitor with OpenTelemetry</title>
