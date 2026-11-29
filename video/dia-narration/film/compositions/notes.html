@@ -1,0 +1,47 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #nt-h { position: absolute; left: 120px; top: 80px; margin: 0; font: 400 64px/1 "Archivo Black", sans-serif; color: #17181A; }
+    #nt-k { position: absolute; left: 124px; top: 158px; width: 820px; font: 700 24px/1.35 "JetBrains Mono", monospace; color: #5C5A55; }
+    #nt-list { position: absolute; left: 120px; top: 240px; width: 820px; }
+    .nt-e { display: flex; align-items: baseline; gap: 14px; height: 50px; font: 700 28px/1 "Inter", sans-serif; color: #17181A; white-space: nowrap; }
+    .nt-e .nt-w { width: 220px; overflow: hidden; text-overflow: ellipsis; }
+    .nt-e .nt-s { width: 300px; font-weight: 400; font-style: normal; color: #5C5A55; overflow: hidden; text-overflow: ellipsis; }
+    .nt-e .nt-r { font: 700 24px/1 "JetBrains Mono", monospace; color: #F2551D; }
+    .nt-e.nt-x .nt-w, .nt-e.nt-x .nt-s { text-decoration: line-through; text-decoration-color: #F2551D; color: #8E8A82; }
+    .nt-e .nt-bad { font: 700 24px/1 "JetBrains Mono", monospace; color: #5C5A55; }
+    #nt-shot { position: absolute; left: 1040px; top: 150px; width: 700px; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgba(30,25,20,0.18); border: 1px solid #B9B3A8; background: #fff; }
+    #nt-shot img { display: block; width: 700px; }
+    #nt-note { position: absolute; left: 1040px; top: 762px; width: 700px; width: 730px; padding: 14px 20px; background: #17181A; border-radius: 10px; font: 700 26px/1.4 "JetBrains Mono", monospace; color: #E6E2DA; }
+    #nt-note b { color: #6FD3C4; }
+  </style>
+  <div id="root" data-composition-id="notes" data-width="1920" data-height="1080">
+    <h2 id="nt-h" class="clip" data-start="0" data-duration="60" data-track-index="1">Spellings, planned and corrected</h2>
+    <div id="nt-k" class="clip" data-start="0" data-duration="60" data-track-index="2"></div>
+    <div id="nt-list" class="clip" data-start="0" data-duration="60" data-track-index="3"></div>
+    <div id="nt-shot" class="clip" data-start="0" data-duration="60" data-track-index="4"><img src="assets/shots/piece-cut3.png" alt="A piece in the narrate page: its cuts, what was heard, its score, and the note box" /></div>
+    <div id="nt-note" class="clip" data-start="0" data-duration="60" data-track-index="5">note: “say SQL as sequel”<br>→ line rewritten: <b>SQL → sequel</b> (0.8 s)<br>→ voiced again, done in 31 s</div>
+  </div>
+  <script>
+    (function () {
+      const D = window.DATA, S = window.S, L = D.lexicon;
+      const pick = ["Pokédex", "FLUX.1", "InvokeAI", "NVIDIA", "RTX", "Onix", "Hunyuan3D", "charcoal", "matte", "silhouette", "stop-motion"];
+      const rows = pick.map((w) => L.entries.find((e) => e.written === w)).filter(Boolean);
+      const dropped = L.entries.filter((e) => e.reject).length;
+      document.getElementById("nt-k").textContent =
+        `planner: Nemotron 3.5 Lightning, ${L.seconds.toFixed(1)} s for one article · ${L.entries.length} entries, ${dropped} dropped by rules`;
+      document.getElementById("nt-list").innerHTML = rows.map((e, i) =>
+        `<div class="nt-e${e.reject ? " nt-x" : ""}" id="nt-e${i}"><span class="nt-w">${e.written}</span><span class="nt-s">${e.spoken}</span>` +
+        (e.reject ? `<span class="nt-r">${e.reject}</span>` : e.written === "Onix" ? `<span class="nt-bad">kept, still wrong</span>` : "") + "</div>").join("");
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#nt-h", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, 0.05);
+      const plan = S.at("notes", 0, "planning");
+      tl.fromTo("#nt-k", { opacity: 0 }, { opacity: 1, duration: 0.4 }, plan);
+      rows.forEach((e, i) => tl.fromTo(`#nt-e${i}`, { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.3, ease: "power3.out" }, plan + 0.4 + i * 0.12));
+      const listen = S.at("notes", 0, "listening");
+      tl.fromTo("#nt-shot", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, listen - 0.2);
+      tl.fromTo("#nt-note", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, S.at("notes", 0, "spelling") - 0.3);
+      window.__timelines["notes"] = tl;
+    })();
+  </script>
+</template>

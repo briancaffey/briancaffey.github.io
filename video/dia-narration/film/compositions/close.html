@@ -1,0 +1,47 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #cl-h { position: absolute; left: 120px; top: 120px; margin: 0; font: 400 80px/1 "Archivo Black", sans-serif; color: #17181A; }
+    #cl-k { position: absolute; left: 124px; top: 222px; font: 700 28px/1.3 "JetBrains Mono", monospace; color: #5C5A55; }
+    #cl-grid { position: absolute; left: 120px; top: 320px; width: 1680px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 40px; }
+    .cl-n { border-top: 3px solid #17181A; padding-top: 18px; }
+    .cl-n b { display: block; font: 700 76px/1 "JetBrains Mono", monospace; color: #17181A; }
+    .cl-n span { display: block; margin-top: 12px; font: 400 28px/1.3 "Inter", sans-serif; color: #5C5A55; }
+    .cl-n.cl-acc { border-top-color: #F2551D; }
+    .cl-n.cl-acc b { color: #F2551D; }
+    #cl-foot { position: absolute; left: 120px; top: 640px; width: 1500px; font: 400 30px/1.45 "Inter", sans-serif; color: #17181A; }
+    #cl-foot b { font-weight: 700; }
+  </style>
+  <div id="root" data-composition-id="close" data-width="1920" data-height="1080">
+    <h2 id="cl-h" class="clip" data-start="0" data-duration="60" data-track-index="1">This film's own narration</h2>
+    <div id="cl-k" class="clip" data-start="0" data-duration="60" data-track-index="2"></div>
+    <div id="cl-grid" class="clip" data-start="0" data-duration="60" data-track-index="3"></div>
+    <div id="cl-foot" class="clip" data-start="0" data-duration="60" data-track-index="4"></div>
+  </div>
+  <script>
+    (function () {
+      const D = window.DATA, S = window.S, R = D.run;
+      const m = Math.floor(R.wall / 60), s = R.wall % 60;
+      document.getElementById("cl-k").textContent = `Dia 1.6B · Studio Voice · Nemotron ASR · Nemotron judge · on a home GPU cluster`;
+      const cells = [
+        [R.lines.length, "lines in the script"],
+        [R.takes, `takes voiced, ${R.retakes} of them retakes`],
+        [`${Math.round(R.kept)} s`, `of speech kept, from ${Math.round(R.raw)} s voiced`],
+        [`${m}:${String(s).padStart(2, "0")}`, "on the cluster, start to finish", true],
+      ];
+      document.getElementById("cl-grid").innerHTML = cells.map((c, i) =>
+        `<div class="cl-n${c[2] ? " cl-acc" : ""}" id="cl-n${i}"><b>${c[0]}</b><span>${c[1]}</span></div>`).join("");
+      document.getElementById("cl-foot").innerHTML =
+        `The judge passed one take that never said its first four words. ` +
+        `<b>A word count now fails a take like that</b>, whatever the judge says. ` +
+        (R.flagged === 1 ? "One line stayed flagged under 8.5 (the ear spells H N F M as HNFM) and is used as it is."
+          : `${R.flagged} lines stayed flagged under 8.5 and are used as they are.`);
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#cl-h", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, 0.1);
+      tl.fromTo("#cl-k", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.5);
+      for (let i = 0; i < 4; i++) tl.fromTo(`#cl-n${i}`, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, S.at("close", 0) + 2.6 + i * 0.25);
+      tl.fromTo("#cl-foot", { opacity: 0 }, { opacity: 1, duration: 0.5 }, S.at("close", 0) + 4);
+      window.__timelines["close"] = tl;
+    })();
+  </script>
+</template>

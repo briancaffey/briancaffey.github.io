@@ -1,0 +1,63 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #wd-h { position: absolute; left: 120px; top: 96px; margin: 0; font: 400 72px/1 "Archivo Black", sans-serif; color: #17181A; }
+    .wd-row { position: absolute; left: 120px; width: 1680px; }
+    .wd-lab { font: 700 26px/1 "JetBrains Mono", monospace; letter-spacing: 0.08em; color: #5C5A55; margin-bottom: 12px; }
+    .wd-line { display: flex; flex-wrap: wrap; gap: 10px 12px; font: 700 36px/1.2 "Inter", sans-serif; color: #17181A; }
+    .wd-line span { padding: 4px 10px; border-radius: 6px; background: #E6E2DA; border: 1px solid #B9B3A8; }
+    .wd-line .wd-eq { background: #0E8C7F; border-color: #0E8C7F; color: #F4F1EA; }
+    .wd-line .wd-miss { background: transparent; border: 2px dashed #F2551D; color: #F2551D; text-decoration: line-through; }
+    #wd-a { top: 230px; }
+    #wd-b { top: 500px; width: 1100px; }
+    #wd-judge { position: absolute; left: 1290px; top: 500px; width: 510px; padding: 22px 24px; background: #17181A; border-radius: 10px; font: 700 26px/1.4 "JetBrains Mono", monospace; color: #E6E2DA; }
+    #wd-judge .wd-j-k { color: #8E8A82; font-weight: 400; }
+    #wd-judge .wd-j-s { color: #6FD3C4; }
+    #wd-stamp { position: absolute; left: 1290px; top: 790px; width: 510px; padding: 16px 22px; border: 3px solid #F2551D; border-radius: 8px; font: 700 28px/1.3 "JetBrains Mono", monospace; color: #F2551D; background: #E6E2DA; }
+  </style>
+  <div id="root" data-composition-id="words" data-width="1920" data-height="1080">
+    <h2 id="wd-h" class="clip" data-start="0" data-duration="60" data-track-index="1">Meant, then heard, word by word</h2>
+    <div id="wd-a" class="wd-row clip" data-start="0" data-duration="60" data-track-index="2">
+      <div class="wd-lab">MEANT</div>
+      <div class="wd-line" id="wd-a1"><span>the</span><span>top</span><span class="wd-eq" id="wd-a-20">20</span><span>percent</span><span>of</span><span>income</span><span>earners</span></div>
+      <div class="wd-lab" style="margin-top:18px">HEARD</div>
+      <div class="wd-line" id="wd-a2"><span>the</span><span>top</span><span class="wd-eq" id="wd-a-tw">twenty</span><span>percent</span><span>of</span><span>income</span><span>earners</span></div>
+    </div>
+    <div id="wd-b" class="wd-row clip" data-start="0" data-duration="60" data-track-index="3">
+      <div class="wd-lab">MEANT</div>
+      <div class="wd-line" id="wd-b1"></div>
+      <div class="wd-lab" style="margin-top:18px">HEARD · a real take from this film</div>
+      <div class="wd-line" id="wd-b2"></div>
+    </div>
+    <div id="wd-judge" class="clip" data-start="0" data-duration="60" data-track-index="4"></div>
+    <div id="wd-stamp" class="clip" data-start="0" data-duration="60" data-track-index="5"></div>
+  </div>
+  <script>
+    (function () {
+      const D = window.DATA, S = window.S, dp = D.run.dropped;
+      const said = dp.said.replace(/[.,]/g, "").split(/\s+/).slice(0, 12);
+      const heard = dp.heard.replace(/[.,]/g, "").split(/\s+/);
+      const missing = 4; // "Kubernetes works as written": never heard
+      document.getElementById("wd-b1").innerHTML = said.map((w, i) => `<span class="${i < missing ? "wd-miss" : ""}" id="wd-m${i}">${w}</span>`).join("");
+      document.getElementById("wd-b2").innerHTML = heard.slice(0, 8).map((w) => `<span>${w}</span>`).join("") + "<span>…</span>";
+      document.getElementById("wd-judge").innerHTML =
+        `<span class="wd-j-k">judge (LLM) said</span><br>score <span class="wd-j-s">${dp.score.toFixed(1)}</span> / 10<br><span class="wd-j-k">“${dp.reason}”</span>`;
+      const allWords = dp.said.replace(/[.,]/g, "").split(/\s+/).length;
+      document.getElementById("wd-stamp").innerHTML =
+        `word check: ${allWords - missing} of ${allWords} heard<br>4 in a row missing → 6.0, voice again`;
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#wd-h", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, 0.05);
+      tl.fromTo("#wd-a1", { opacity: 0 }, { opacity: 1, duration: 0.4 }, S.at("words", 0, "meant"));
+      tl.fromTo("#wd-a2", { opacity: 0 }, { opacity: 1, duration: 0.4 }, S.at("words", 0, "heard"));
+      tl.fromTo("#wd-a .wd-lab", { opacity: 0 }, { opacity: 1, duration: 0.3 }, S.at("words", 0, "meant"));
+      const tw = S.at("words", 0, "twenty");
+      tl.fromTo(["#wd-a-20", "#wd-a-tw"], { scale: 0.85 }, { scale: 1, duration: 0.35, ease: "back.out(2)" }, tw);
+      const miss = S.at("words", 0, "missing");
+      tl.fromTo("#wd-b", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, miss - 0.3);
+      for (let i = 0; i < missing; i++) tl.fromTo(`#wd-m${i}`, { opacity: 0.2 }, { opacity: 1, duration: 0.25 }, miss + 0.2 + i * 0.1);
+      tl.fromTo("#wd-judge", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: "power3.out" }, S.at("words", 0, "costs") - 0.3);
+      tl.fromTo("#wd-stamp", { opacity: 0, scale: 1.15 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power3.out" }, S.at("words", 0, "points") + 0.4);
+      window.__timelines["words"] = tl;
+    })();
+  </script>
+</template>

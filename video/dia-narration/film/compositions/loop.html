@@ -1,0 +1,61 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #lp-h { position: absolute; left: 120px; top: 96px; margin: 0; font: 400 72px/1 "Archivo Black", sans-serif; color: #17181A; }
+    #lp-k { position: absolute; left: 124px; top: 188px; font: 700 28px/1.3 "JetBrains Mono", monospace; color: #5C5A55; }
+    #lp-rail { position: absolute; left: 120px; top: 300px; width: 1680px; height: 520px; }
+    .lp-st { position: absolute; top: 90px; width: 284px; height: 250px; padding: 22px 22px; background: #E6E2DA; border: 1px solid #B9B3A8; border-radius: 10px; box-shadow: 0 8px 24px rgba(30,25,20,0.14); }
+    .lp-st h3 { margin: 0; font: 400 34px/1 "Archivo Black", sans-serif; color: #17181A; }
+    .lp-st p { margin: 12px 0 0; font: 400 27px/1.25 "Inter", sans-serif; color: #5C5A55; }
+    .lp-st .lp-t { position: absolute; left: 22px; bottom: 20px; font: 700 34px/1 "JetBrains Mono", monospace; color: #17181A; }
+    .lp-st .lp-bar { position: absolute; left: 22px; bottom: 64px; height: 8px; border-radius: 4px; background: #17181A; transform-origin: 0 50%; }
+    .lp-st.lp-voice .lp-bar { background: #0E8C7F; }
+    #lp-svg { position: absolute; left: 0; top: 0; width: 1680px; height: 520px; overflow: visible; }
+    #lp-keep { position: absolute; left: 1528px; top: 660px; font: 700 34px/1.2 "JetBrains Mono", monospace; color: #0E8C7F; }
+    #lp-again { position: absolute; left: 300px; top: 792px; font: 700 34px/1.2 "JetBrains Mono", monospace; color: #F2551D; }
+  </style>
+  <div id="root" data-composition-id="loop" data-width="1920" data-height="1080">
+    <h2 id="lp-h" class="clip" data-start="0" data-duration="60" data-track-index="1">Every take goes round a loop</h2>
+    <div id="lp-k" class="clip" data-start="0" data-duration="60" data-track-index="2">median seconds for one ~7 s line, measured on the cluster</div>
+    <div id="lp-rail" class="clip" data-start="0" data-duration="60" data-track-index="3">
+      <svg id="lp-svg" viewBox="0 0 1680 520">
+        <path id="lp-arrow" d="M 1540 350 L 1540 470 L 142 470 L 142 352" fill="none" stroke="#F2551D" stroke-width="5" stroke-dasharray="14 10" />
+        <path id="lp-head" d="M 128 366 L 142 344 L 156 366" fill="none" stroke="#F2551D" stroke-width="5" />
+      </svg>
+      <div class="lp-st lp-voice" id="lp-s0" style="left:0"><h3>VOICE</h3><p>Dia 1.6B, cloned voice</p><div class="lp-bar" id="lp-b0"></div><div class="lp-t" id="lp-t0"></div></div>
+      <div class="lp-st" id="lp-s1" style="left:350px"><h3>CLEAN</h3><p>Maxine Studio Voice</p><div class="lp-bar" id="lp-b1"></div><div class="lp-t" id="lp-t1"></div></div>
+      <div class="lp-st" id="lp-s2" style="left:700px"><h3>CUT</h3><p>silence found in the waveform</p><div class="lp-bar" id="lp-b2"></div><div class="lp-t" id="lp-t2">ffmpeg</div></div>
+      <div class="lp-st" id="lp-s3" style="left:1050px"><h3>HEAR</h3><p>Nemotron ASR 0.6B, word times</p><div class="lp-bar" id="lp-b3"></div><div class="lp-t" id="lp-t3"></div></div>
+      <div class="lp-st" id="lp-s4" style="left:1400px"><h3>JUDGE</h3><p>Nemotron 3.5 30B-A3B, 0-10</p><div class="lp-bar" id="lp-b4"></div><div class="lp-t" id="lp-t4"></div></div>
+    </div>
+    <div id="lp-keep" class="clip" data-start="0" data-duration="60" data-track-index="4">≥ 8.5 → keep</div>
+    <div id="lp-again" class="clip" data-start="0" data-duration="60" data-track-index="5">below 8.5 → voice it again (up to 3 takes)</div>
+  </div>
+  <script>
+    (function () {
+      const D = window.DATA, S = window.S, st = D.engines.stages;
+      const secs = [st.voice, st.clean, null, st.hear, st.judge];
+      secs.forEach((v, i) => {
+        if (v == null) return;
+        document.getElementById("lp-t" + i).textContent = v.toFixed(1) + " s";
+        document.getElementById("lp-b" + i).style.width = Math.max(6, Math.min(240, v / st.voice * 240)) + "px";
+      });
+      document.getElementById("lp-b2").style.width = "6px";
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#lp-h", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, 0.05);
+      tl.fromTo("#lp-k", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.4);
+      const words = ["take", "cleaned", "trimmed", "transcribed", "scored"];
+      words.forEach((w, i) => {
+        const at = S.at("loop", 0, w) - 0.1;
+        tl.fromTo("#lp-s" + i, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, at);
+        tl.fromTo("#lp-b" + i, { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power2.out" }, at + 0.25);
+      });
+      const below = S.at("loop", 0, "below");
+      tl.fromTo("#lp-keep", { opacity: 0 }, { opacity: 1, duration: 0.35 }, below - 0.2);
+      tl.fromTo("#lp-arrow", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, below + 0.3);
+      tl.fromTo("#lp-head", { opacity: 0 }, { opacity: 1, duration: 0.2 }, below + 1.2);
+      tl.fromTo("#lp-again", { opacity: 0 }, { opacity: 1, duration: 0.4 }, below + 0.6);
+      window.__timelines["loop"] = tl;
+    })();
+  </script>
+</template>

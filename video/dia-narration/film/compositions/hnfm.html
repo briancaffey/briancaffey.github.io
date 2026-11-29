@@ -1,0 +1,51 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #hf-h { position: absolute; left: 120px; top: 80px; margin: 0; font: 400 64px/1 "Archivo Black", sans-serif; color: #17181A; }
+    .hf-col { position: absolute; top: 200px; width: 780px; padding: 26px 30px; background: #E6E2DA; border: 1px solid #B9B3A8; border-radius: 12px; box-shadow: 0 8px 24px rgba(30,25,20,0.14); }
+    #hf-a { left: 120px; }
+    #hf-b { left: 1020px; }
+    .hf-col h3 { margin: 0 0 4px; font: 400 40px/1.1 "Archivo Black", sans-serif; color: #17181A; }
+    .hf-col .hf-sub { margin-bottom: 18px; font: 400 26px/1.2 "Inter", sans-serif; color: #5C5A55; }
+    .hf-i { position: relative; padding: 9px 0 9px 40px; font: 400 28px/1.25 "Inter", sans-serif; color: #17181A; border-top: 1px solid #CFC9BE; }
+    .hf-i::before { content: ""; position: absolute; left: 6px; top: 20px; width: 14px; height: 14px; border-radius: 3px; background: #B9B3A8; }
+    .hf-i.hf-take::before { background: #0E8C7F; }
+    .hf-i b { font-weight: 700; }
+    #hf-mark { position: absolute; left: 120px; top: 880px; font: 700 28px/1.3 "JetBrains Mono", monospace; color: #0E8C7F; display: none; }
+  </style>
+  <div id="root" data-composition-id="hnfm" data-width="1920" data-height="1080">
+    <h2 id="hf-h" class="clip" data-start="0" data-duration="60" data-track-index="1">Two narrators, one loop</h2>
+    <div id="hf-a" class="hf-col clip" data-start="0" data-duration="60" data-track-index="2">
+      <h3>hn.fm</h3><div class="hf-sub">Hacker News radio · many lines, fast</div>
+      <div class="hf-i hf-take" id="hf-a0"><b>Magpie</b> voices, about 1 s a line</div>
+      <div class="hf-i hf-take" id="hf-a1">acronym rules: NASA said as a word, GPU spelled</div>
+      <div class="hf-i" id="hf-a2">numbers and years written out before speaking</div>
+      <div class="hf-i" id="hf-a3">every clip levelled to −19 LUFS</div>
+      <div class="hf-i" id="hf-a4">one ASR pass, a line under 72% voiced once more</div>
+    </div>
+    <div id="hf-b" class="hf-col clip" data-start="0" data-duration="60" data-track-index="3">
+      <h3>Inference Club</h3><div class="hf-sub">narrate an article · your voice</div>
+      <div class="hf-i hf-take" id="hf-b0"><b>Dia</b> cloned voice, about 10 s a line</div>
+      <div class="hf-i hf-take" id="hf-b1">Studio Voice clean-up, cuts from the waveform</div>
+      <div class="hf-i hf-take" id="hf-b2">ASR + LLM judge + word coverage, up to 3 takes</div>
+      <div class="hf-i hf-take" id="hf-b3">a pronunciation list, and notes from the listener</div>
+      <div class="hf-i hf-take" id="hf-b4">every take levelled to −16 LUFS</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const S = window.S;
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#hf-h", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, 0.05);
+      const a = S.at("hnfm", 0, "hacker") - 0.3;
+      tl.fromTo("#hf-a", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, a);
+      for (let i = 0; i < 5; i++) tl.fromTo(`#hf-a${i}`, { opacity: 0 }, { opacity: 1, duration: 0.3 }, a + 0.4 + i * 0.18);
+      const b = S.at("hnfm", 0, "here") - 0.2;
+      tl.fromTo("#hf-b", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, b);
+      for (let i = 0; i < 5; i++) tl.fromTo(`#hf-b${i}`, { opacity: 0 }, { opacity: 1, duration: 0.3 }, b + 0.4 + i * 0.18);
+      // What crosses over: Magpie as a fast draft voice, hn.fm's acronym rules in the planner's filter.
+      tl.fromTo(["#hf-a0", "#hf-a1"], { backgroundColor: "rgba(14,140,127,0)" }, { backgroundColor: "rgba(14,140,127,0.14)", duration: 0.4 }, S.at("hnfm", 0, "speed"));
+      window.__timelines["hnfm"] = tl;
+    })();
+  </script>
+</template>
