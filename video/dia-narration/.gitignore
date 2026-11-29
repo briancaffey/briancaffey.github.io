@@ -1,0 +1,14 @@
+# Lab takes and renders are large and reproducible from lab.py / the Studio API.
+lab/audio/
+lab/*.log
+film/renders/
+film/.hyperframes/
+film/node_modules/
+film/assets/voice/raw/
+film/assets/voice/enhanced/
+film/assets/voice/*.dl
+tools/watch.log
+tools/charts/
+__pycache__/
+film/assets/voice/
+film/assets/music/

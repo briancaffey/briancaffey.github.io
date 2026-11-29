@@ -1,0 +1,28 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #ap-h { position: absolute; left: 120px; top: 80px; margin: 0; font: 400 64px/1 "Archivo Black", sans-serif; color: #17181A; }
+    .ap-shot { position: absolute; top: 180px; border-radius: 12px; overflow: hidden; border: 1px solid #B9B3A8; box-shadow: 0 8px 24px rgba(30,25,20,0.18); background: #fff; }
+    .ap-shot img { display: block; width: 100%; }
+    #ap-a { left: 120px; width: 820px; height: 690px; }
+    #ap-b { left: 980px; width: 820px; height: 690px; }
+    .ap-cap { position: absolute; top: 884px; font: 700 26px/1.2 "JetBrains Mono", monospace; color: #5C5A55; display: none; }
+  </style>
+  <div id="root" data-composition-id="app" data-width="1920" data-height="1080">
+    <h2 id="ap-h" class="clip" data-start="0" data-duration="60" data-track-index="1">In the app</h2>
+    <div id="ap-a" class="ap-shot clip" data-start="0" data-duration="60" data-track-index="2"><img id="ap-ai" src="assets/shots/article-top.png" alt="The narrate page for a real article: cover, waveform player, and how it was made" /></div>
+    <div id="ap-b" class="ap-shot clip" data-start="0" data-duration="60" data-track-index="3"><img id="ap-bi" src="assets/shots/piece-cut3.png" alt="One piece opened: the take's waveform with each cut, what was heard, and its score" /></div>
+  </div>
+  <script>
+    (function () {
+      const S = window.S;
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#ap-h", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.05);
+      tl.fromTo("#ap-a", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.2);
+      tl.fromTo("#ap-b", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, S.at("app", 0, "waveform") - 0.3);
+      // Slow scroll down the article page while the piece is described.
+      tl.fromTo("#ap-ai", { y: 0 }, { y: -260, duration: S.dur("app") - 1, ease: "sine.inOut" }, 0.8);
+      window.__timelines["app"] = tl;
+    })();
+  </script>
+</template>

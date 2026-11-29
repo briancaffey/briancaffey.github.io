@@ -1,0 +1,161 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #spl-gl { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+    #spl-h { position: absolute; left: 120px; top: 96px; margin: 0; font: 400 72px/1 "Archivo Black", sans-serif; color: #17181A; }
+    #spl-k { position: absolute; left: 124px; top: 188px; font: 700 28px/1.3 "JetBrains Mono", monospace; color: #5C5A55; }
+    #spl-count { position: absolute; right: 120px; top: 100px; text-align: right; font: 700 30px/1.2 "JetBrains Mono", monospace; color: #5C5A55; }
+    #spl-count b { display: block; font-size: 72px; color: #17181A; }
+    #spl-labs { position: absolute; inset: 0; }
+    .spl-tag { position: absolute; transform: translateX(-50%); font: 700 28px/1.1 "JetBrains Mono", monospace; color: #F2551D; white-space: nowrap; text-align: center; }
+    .spl-tag small { display: block; font: 400 24px/1.2 "Inter", sans-serif; color: #5C5A55; }
+    .spl-w { position: absolute; transform: translateX(-2px); padding: 4px 7px 5px; background: #F4F1EA; border: 1px solid #B9B3A8; border-radius: 4px; font: 700 24px/1 "Inter", sans-serif; color: #17181A; white-space: nowrap; }
+    .spl-w::after { content: ""; position: absolute; left: 0; top: 100%; width: 2px; height: 26px; background: #17181A; }
+    #spl-pin { position: absolute; width: 4px; height: 300px; background: #17181A; }
+    #spl-pin span { position: absolute; left: 14px; top: -6px; font: 700 26px/1.15 "JetBrains Mono", monospace; color: #17181A; white-space: nowrap; }
+    #spl-lag { position: absolute; left: 124px; top: 236px; font: 700 30px/1.3 "JetBrains Mono", monospace; color: #17181A; }
+  </style>
+  <div id="root" data-composition-id="splice" data-width="1920" data-height="1080">
+    <canvas id="spl-gl" class="clip" data-start="0" data-duration="60" data-track-index="0" width="1920" height="1080"></canvas>
+    <h2 id="spl-h" class="clip" data-start="0" data-duration="60" data-track-index="1">Cut by the waveform</h2>
+    <div id="spl-k" class="clip" data-start="0" data-duration="60" data-track-index="2"></div>
+    <div id="spl-lag" class="clip" data-start="0" data-duration="60" data-track-index="3"></div>
+    <div id="spl-count" class="clip" data-start="0" data-duration="60" data-track-index="4">take length<b id="spl-sec"></b></div>
+    <div id="spl-labs" class="clip" data-start="0" data-duration="60" data-track-index="5">
+      <div class="spl-tag" id="spl-t-head"></div>
+      <div class="spl-tag" id="spl-t-mid"></div>
+      <div class="spl-tag" id="spl-t-tail"></div>
+      <div class="spl-tag" id="spl-t-stray"></div>
+      <div id="spl-pin"><span>last real word<br />starts here</span></div>
+      <div id="spl-words"></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const D = window.DATA, S = window.S, E = window.Tape.ease, sp = D.splice;
+      const dur = sp.duration, keep = sp.keep;
+      document.getElementById("spl-k").textContent = `take ${sp.take + 1} of 12 · ffmpeg silencedetect −45 dB, 0.25 s`;
+      // When each beat lands (scene-local seconds), from the narration's own word times.
+      const T = {
+        start: S.at("splice", 0, "silence"), pauses: S.at("splice", 0, "pauses"), tail: S.at("splice", 0, "tail"),
+        late: S.at("splice", 1, "late"), stretch: S.at("splice", 1, "stretches"), last: S.at("splice", 1, "last"),
+        any: S.at("splice", 2, "any"), breath: S.at("splice", 2, "breath"), spliced: S.at("splice", 2, "spliced"),
+      };
+      const inKeep = (ts) => keep.some(([a, b]) => ts >= a && ts <= b);
+      // Measured silences are pauses (inside) or the tail (to the end);
+      // sound outside the kept speech is stray: breaths, clicks, babble.
+      const kind = (ts) => {
+        if (inKeep(ts)) return "keep";
+        if (ts < keep[0][0]) return "head";
+        const s = sp.silences.find(([a, b]) => ts >= a && ts <= b);
+        if (s) return s[1] >= dur - 0.01 ? "tail" : "mid";
+        return "stray";
+      };
+      const secsOf = {};
+      for (let i = 0; i < 4000; i++) { const kd = kind((i + 0.5) / 4000 * dur); secsOf[kd] = (secsOf[kd] || 0) + dur / 4000; }
+      // Seconds of kept audio before ts: where a kept bar lands once the tape closes up.
+      const closed = (ts) => keep.reduce((acc, [a, b]) => acc + Math.max(0, Math.min(ts, b) - a), 0);
+      const lastWord = sp.words[sp.words.length - 1];
+
+      const wordsEl = document.getElementById("spl-words");
+      wordsEl.innerHTML = sp.words.map((w, i) => `<div class="spl-w" id="spl-w${i}">${w.w.replace(/[.,]/g, "")}</div>`).join("");
+      const sec = document.getElementById("spl-sec");
+      const lagEl = document.getElementById("spl-lag");
+      const tags = {
+        head: ["lead-in", secsOf.head || 0], mid: ["pauses", secsOf.mid || 0],
+        tail: ["silent tail", secsOf.tail || 0], stray: ["stray sound", secsOf.stray || 0],
+      };
+
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#spl-h", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, 0.05);
+      tl.fromTo("#spl-k", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.4);
+      tl.fromTo("#spl-count", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.6);
+      const proxy = { t: 0 };
+      let draw = () => {};
+      tl.to(proxy, { t: S.dur("splice"), duration: S.dur("splice"), ease: "none", onUpdate: () => draw(proxy.t) }, 0);
+      window.__timelines["splice"] = tl;
+
+      const ready = import("./assets/lib/three.module.js").then((THREE) => {
+        const k = window.Tape(THREE, document.getElementById("spl-gl"), {});
+        const unit = 1.0, X0 = -10.2;
+        const top = Math.max(...sp.env) || 1;
+        const env = sp.env.map((x) => x / top);
+        const r = k.ribbon(env, dur, unit, { depth: 1.2 });
+        r.group.position.set(X0, 0, 0);
+        const v = new THREE.Vector3();
+        const toScreen = (x, y, z) => { v.set(x, y, z).project(k.camera); return [(v.x + 1) / 2 * 1920, (1 - v.y) / 2 * 1080]; };
+        const showAt = { head: T.start, mid: T.pauses, tail: T.tail, stray: T.breath };
+        draw = (t) => {
+          const mark = (kd) => kd !== "keep" && t >= showAt[kd] - 0.1;
+          const lift = E(t, T.spliced - 0.1, T.spliced + 0.9);
+          const close = E(t, T.spliced + 0.5, T.spliced + 2.2);
+          r.layout((i, ts) => {
+            const kd = kind(ts);
+            const cut = kd !== "keep";
+            const x0 = ts * unit;
+            const x = cut ? x0 : x0 + (closed(ts) * unit + (keep[0][0] * 0) - x0) * close;
+            const h = 0.04 + env[i] * 2.4;
+            return { x, h: cut ? Math.max(0.14, h) * (1 - lift) : h,
+                     color: cut && mark(kd) ? k.C.cut : k.C.teal, show: !(cut && lift > 0.97) };
+          });
+          // Camera: the whole take, then a slight push as it closes up.
+          const push = E(t, T.spliced, T.spliced + 2.4);
+          const cx = (X0 + sp.kept / 2 * unit) * push;
+          k.camera.position.set(cx, 15 - push * 7, 17 - push * 8);
+          k.camera.lookAt(cx, 0.4 + push * 0.6, -0.4);
+          k.camera.updateMatrixWorld();
+          // Shown length: the take as it shrinks.
+          const now = dur - (dur - sp.kept) * close;
+          sec.textContent = now.toFixed(1) + " s";
+          sec.style.color = close > 0.98 ? "#0E8C7F" : "#17181A";
+          // Cut tags over the middle of each region.
+          for (const kd of ["head", "mid", "tail", "stray"]) {
+            const el = document.getElementById("spl-t-" + kd);
+            const spans = [];
+            let a = null;
+            for (let i = 0; i <= 200; i++) {
+              const ts = i / 200 * dur;
+              if (kind(ts) === kd) { if (a == null) a = ts; } else if (a != null) { spans.push([a, ts]); a = null; }
+            }
+            if (a != null) spans.push([a, dur]);
+            if (!spans.length) { el.style.opacity = 0; continue; }
+            const big = spans.reduce((m, s) => (s[1] - s[0] > m[1] - m[0] ? s : m));
+            const [px, py] = toScreen(X0 + (big[0] + big[1]) / 2 * unit, 0, 1.6);
+            el.style.left = px.toFixed(1) + "px";
+            el.style.top = (py + 18 + (kd === "head" ? 60 : 0)).toFixed(1) + "px";
+            el.innerHTML = `−${tags[kd][1].toFixed(1)} s<small>${tags[kd][0]}</small>`;
+            el.style.opacity = (E(t, showAt[kd] - 0.1, showAt[kd] + 0.3) * (1 - lift)).toFixed(3);
+          }
+          // Word stickers: first where the ear put them, then moved back by its lag.
+          const shift = E(t, T.late - 0.1, T.late + 0.8);
+          const wIn = E(t, T.late - 1.4, T.late - 0.6);
+          sp.words.forEach((w, i) => {
+            const el0 = document.getElementById("spl-w" + i);
+            if (i % 3 !== 0 && i !== sp.words.length - 1) { el0.style.display = "none"; return; }
+            const raw = sp.raw_words[i] ? sp.raw_words[i].s : w.s;
+            const ts = raw + (w.s - raw) * shift;
+            const xs = X0 + (ts * unit + (closed(ts) * unit - ts * unit) * close);
+            const [px, py] = toScreen(xs, 2.8, -0.2);
+            const el = document.getElementById("spl-w" + i);
+            el.style.left = px.toFixed(1) + "px";
+            el.style.top = (py - 40 - ((i / 3) % 2) * 34).toFixed(1) + "px";
+            el.style.opacity = (wIn * (1 - E(t, T.any - 0.4, T.any))).toFixed(3);
+          });
+          lagEl.textContent = shift > 0.02 ? `the ear reports words ${sp.lag.toFixed(2)} s late → moved to the speech onset` : "";
+          lagEl.style.opacity = (shift * (1 - E(t, T.any - 0.4, T.any))).toFixed(3);
+          // The pin on the last real word's start.
+          const pin = document.getElementById("spl-pin");
+          const [qx, qy] = toScreen(X0 + lastWord.s * unit, 0, 0);
+          pin.style.left = (qx - 2).toFixed(1) + "px";
+          pin.style.top = (qy - 300).toFixed(1) + "px";
+          pin.style.opacity = (E(t, T.last - 0.1, T.last + 0.3) * (1 - lift)).toFixed(3);
+          k.render();
+        };
+        draw(proxy.t);
+      });
+      window.__hf = window.__hf || {};
+      window.__hf.buildReady = window.__hf.buildReady || {};
+      window.__hf.buildReady.splice = ready;
+    })();
+  </script>
+</template>

@@ -1,0 +1,20 @@
+{
+ "episode": 8,
+ "note": "say SQL as sequel",
+ "understood": {
+  "text_changed": true,
+  "lexicon": {},
+  "summary": "Changed SQL to be read as 'sequel'."
+ },
+ "t_feedback": 0.77,
+ "t_total": 31.5,
+ "before": {
+  "text": "[S1] Two years ago, the skills product managers listed most were SQL, Jira and Python.\n[S1]",
+  "heard": "Two years ago, the Skills Product Managers listed most were SQL, Jira, and Python."
+ },
+ "after": {
+  "text": "[S1] Two years ago, the skills product managers listed most were sequel, Jira and Python.\n[S1]",
+  "heard": "Two years ago, the skills product managers listed most were SQL Jira, and Python.",
+  "score": 8.0
+ }
+}

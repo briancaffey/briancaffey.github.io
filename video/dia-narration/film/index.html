@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <script src="assets/data.js"></script>
+    <script src="assets/lib/scene.js"></script>
+    <script src="assets/lib/tape.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #D8D4CC; }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #D8D4CC; }
+      #bench { position: absolute; inset: 0; background: #D8D4CC; }
+      #captions { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; z-index: 50; pointer-events: none; }
+      .cap { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); max-width: 1400px;
+             padding: 12px 22px; background: rgba(230, 226, 218, 0.94); border: 1px solid #B9B3A8; border-radius: 8px;
+             font: 700 30px/1.3 "Inter", sans-serif; color: #8E8A82; text-align: center; white-space: normal; }
+    </style>
+  </head>
+  <body>
+    <!-- Written by tools/build.py from the narration's measured durations. Edit the scenes in compositions/. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="165.485" data-width="1920" data-height="1080">
+      <div id="bench" class="clip" data-start="0" data-duration="165.485" data-track-index="0"></div>
+      <div id="open" class="clip" data-composition-id="open" data-composition-src="compositions/open.html" data-start="0.0" data-duration="19.425" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="speed" class="clip" data-composition-id="speed" data-composition-src="compositions/speed.html" data-start="19.425" data-duration="18.932" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="seeds" class="clip" data-composition-id="seeds" data-composition-src="compositions/seeds.html" data-start="38.357" data-duration="11.079" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="loop" class="clip" data-composition-id="loop" data-composition-src="compositions/loop.html" data-start="49.436" data-duration="11.907" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="splice" class="clip" data-composition-id="splice" data-composition-src="compositions/splice.html" data-start="61.343" data-duration="28.297" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="words" class="clip" data-composition-id="words" data-composition-src="compositions/words.html" data-start="89.64" data-duration="14.876" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="lab" class="clip" data-composition-id="lab" data-composition-src="compositions/lab.html" data-start="104.516" data-duration="16.343" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="notes" class="clip" data-composition-id="notes" data-composition-src="compositions/notes.html" data-start="120.859" data-duration="13.137" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="hnfm" class="clip" data-composition-id="hnfm" data-composition-src="compositions/hnfm.html" data-start="133.996" data-duration="11.088" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="app" class="clip" data-composition-id="app" data-composition-src="compositions/app.html" data-start="145.084" data-duration="7.35" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="close" class="clip" data-composition-id="close" data-composition-src="compositions/close.html" data-start="152.434" data-duration="13.051" data-track-index="2" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:10"></div>
+      <div id="captions" class="clip" data-start="0" data-duration="165.485" data-track-index="3" data-track-kind="captions" style="z-index:50">
+      <p id="cap-open1" class="clip cap" data-start="1.2" data-duration="7.912" data-track-index="1"><span class="cw" id="cw-open1-0">This</span> <span class="cw" id="cw-open1-1">is</span> <span class="cw" id="cw-open1-2">not</span> <span class="cw" id="cw-open1-3">my</span> <span class="cw" id="cw-open1-4">voice.</span> <span class="cw" id="cw-open1-5">It</span> <span class="cw" id="cw-open1-6">is</span> <span class="cw" id="cw-open1-7">Dia,</span> <span class="cw" id="cw-open1-8">a</span> <span class="cw" id="cw-open1-9">one</span> <span class="cw" id="cw-open1-10">point</span> <span class="cw" id="cw-open1-11">six</span> <span class="cw" id="cw-open1-12">billion</span> <span class="cw" id="cw-open1-13">parameter</span> <span class="cw" id="cw-open1-14">model,</span> <span class="cw" id="cw-open1-15">copying</span> <span class="cw" id="cw-open1-16">about</span> <span class="cw" id="cw-open1-17">ten</span> <span class="cw" id="cw-open1-18">seconds</span> <span class="cw" id="cw-open1-19">of</span> <span class="cw" id="cw-open1-20">me,</span> <span class="cw" id="cw-open1-21">one</span> <span class="cw" id="cw-open1-22">line</span> <span class="cw" id="cw-open1-23">at</span> <span class="cw" id="cw-open1-24">a</span> <span class="cw" id="cw-open1-25">time.</span></p>
+      <p id="cap-open2" class="clip cap" data-start="9.312" data-duration="8.963" data-track-index="1"><span class="cw" id="cw-open2-0">Every</span> <span class="cw" id="cw-open2-1">line</span> <span class="cw" id="cw-open2-2">you</span> <span class="cw" id="cw-open2-3">hear</span> <span class="cw" id="cw-open2-4">went</span> <span class="cw" id="cw-open2-5">through</span> <span class="cw" id="cw-open2-6">the</span> <span class="cw" id="cw-open2-7">loop</span> <span class="cw" id="cw-open2-8">this</span> <span class="cw" id="cw-open2-9">video</span> <span class="cw" id="cw-open2-10">is</span> <span class="cw" id="cw-open2-11">about:</span> <span class="cw" id="cw-open2-12">voice</span> <span class="cw" id="cw-open2-13">it,</span> <span class="cw" id="cw-open2-14">clean</span> <span class="cw" id="cw-open2-15">it,</span> <span class="cw" id="cw-open2-16">cut</span> <span class="cw" id="cw-open2-17">it,</span> <span class="cw" id="cw-open2-18">listen</span> <span class="cw" id="cw-open2-19">back,</span> <span class="cw" id="cw-open2-20">and</span> <span class="cw" id="cw-open2-21">keep</span> <span class="cw" id="cw-open2-22">it</span> <span class="cw" id="cw-open2-23">only</span> <span class="cw" id="cw-open2-24">if</span> <span class="cw" id="cw-open2-25">it</span> <span class="cw" id="cw-open2-26">passes.</span></p>
+      <p id="cap-speed1" class="clip cap" data-start="19.425" data-duration="8.196" data-track-index="1"><span class="cw" id="cw-speed1-0">Speed</span> <span class="cw" id="cw-speed1-1">first.</span> <span class="cw" id="cw-speed1-2">Magpie</span> <span class="cw" id="cw-speed1-3">reads</span> <span class="cw" id="cw-speed1-4">a</span> <span class="cw" id="cw-speed1-5">sentence</span> <span class="cw" id="cw-speed1-6">in</span> <span class="cw" id="cw-speed1-7">under</span> <span class="cw" id="cw-speed1-8">a</span> <span class="cw" id="cw-speed1-9">second,</span> <span class="cw" id="cw-speed1-10">in</span> <span class="cw" id="cw-speed1-11">dozens</span> <span class="cw" id="cw-speed1-12">of</span> <span class="cw" id="cw-speed1-13">voices,</span> <span class="cw" id="cw-speed1-14">but</span> <span class="cw" id="cw-speed1-15">it</span> <span class="cw" id="cw-speed1-16">cannot</span> <span class="cw" id="cw-speed1-17">copy</span> <span class="cw" id="cw-speed1-18">anyone.</span></p>
+      <p id="cap-speed2" class="clip cap" data-start="27.821" data-duration="6.886" data-track-index="1"><span class="cw" id="cw-speed2-0">Dia</span> <span class="cw" id="cw-speed2-1">can.</span> <span class="cw" id="cw-speed2-2">It</span> <span class="cw" id="cw-speed2-3">needs</span> <span class="cw" id="cw-speed2-4">about</span> <span class="cw" id="cw-speed2-5">eight</span> <span class="cw" id="cw-speed2-6">seconds</span> <span class="cw" id="cw-speed2-7">for</span> <span class="cw" id="cw-speed2-8">six</span> <span class="cw" id="cw-speed2-9">seconds</span> <span class="cw" id="cw-speed2-10">of</span> <span class="cw" id="cw-speed2-11">speech,</span> <span class="cw" id="cw-speed2-12">and</span> <span class="cw" id="cw-speed2-13">every</span> <span class="cw" id="cw-speed2-14">take</span> <span class="cw" id="cw-speed2-15">is</span> <span class="cw" id="cw-speed2-16">a</span> <span class="cw" id="cw-speed2-17">roll</span> <span class="cw" id="cw-speed2-18">of</span> <span class="cw" id="cw-speed2-19">the</span> <span class="cw" id="cw-speed2-20">dice.</span></p>
+      <p id="cap-seeds" class="clip cap" data-start="38.357" data-duration="9.929" data-track-index="1"><span class="cw" id="cw-seeds-0">Here</span> <span class="cw" id="cw-seeds-1">is</span> <span class="cw" id="cw-seeds-2">one</span> <span class="cw" id="cw-seeds-3">line,</span> <span class="cw" id="cw-seeds-4">voiced</span> <span class="cw" id="cw-seeds-5">twelve</span> <span class="cw" id="cw-seeds-6">times.</span> <span class="cw" id="cw-seeds-7">Ten</span> <span class="cw" id="cw-seeds-8">takes</span> <span class="cw" id="cw-seeds-9">land</span> <span class="cw" id="cw-seeds-10">near</span> <span class="cw" id="cw-seeds-11">seven</span> <span class="cw" id="cw-seeds-12">seconds.</span> <span class="cw" id="cw-seeds-13">Two</span> <span class="cw" id="cw-seeds-14">run</span> <span class="cw" id="cw-seeds-15">past</span> <span class="cw" id="cw-seeds-16">twenty,</span> <span class="cw" id="cw-seeds-17">with</span> <span class="cw" id="cw-seeds-18">long</span> <span class="cw" id="cw-seeds-19">silences</span> <span class="cw" id="cw-seeds-20">and</span> <span class="cw" id="cw-seeds-21">babble</span> <span class="cw" id="cw-seeds-22">after</span> <span class="cw" id="cw-seeds-23">the</span> <span class="cw" id="cw-seeds-24">last</span> <span class="cw" id="cw-seeds-25">word.</span></p>
+      <p id="cap-loop" class="clip cap" data-start="49.436" data-duration="10.757" data-track-index="1"><span class="cw" id="cw-loop-0">So</span> <span class="cw" id="cw-loop-1">each</span> <span class="cw" id="cw-loop-2">take</span> <span class="cw" id="cw-loop-3">is</span> <span class="cw" id="cw-loop-4">cleaned</span> <span class="cw" id="cw-loop-5">with</span> <span class="cw" id="cw-loop-6">Studio</span> <span class="cw" id="cw-loop-7">Voice,</span> <span class="cw" id="cw-loop-8">trimmed,</span> <span class="cw" id="cw-loop-9">transcribed</span> <span class="cw" id="cw-loop-10">by</span> <span class="cw" id="cw-loop-11">Nemotron</span> <span class="cw" id="cw-loop-12">speech</span> <span class="cw" id="cw-loop-13">recognition,</span> <span class="cw" id="cw-loop-14">and</span> <span class="cw" id="cw-loop-15">scored</span> <span class="cw" id="cw-loop-16">by</span> <span class="cw" id="cw-loop-17">a</span> <span class="cw" id="cw-loop-18">language</span> <span class="cw" id="cw-loop-19">model.</span> <span class="cw" id="cw-loop-20">Below</span> <span class="cw" id="cw-loop-21">eight</span> <span class="cw" id="cw-loop-22">and</span> <span class="cw" id="cw-loop-23">a</span> <span class="cw" id="cw-loop-24">half,</span> <span class="cw" id="cw-loop-25">it</span> <span class="cw" id="cw-loop-26">is</span> <span class="cw" id="cw-loop-27">voiced</span> <span class="cw" id="cw-loop-28">again.</span></p>
+      <p id="cap-cut1" class="clip cap" data-start="61.343" data-duration="6.9" data-track-index="1"><span class="cw" id="cw-cut1-0">The</span> <span class="cw" id="cw-cut1-1">cuts</span> <span class="cw" id="cw-cut1-2">come</span> <span class="cw" id="cw-cut1-3">from</span> <span class="cw" id="cw-cut1-4">the</span> <span class="cw" id="cw-cut1-5">waveform</span> <span class="cw" id="cw-cut1-6">itself.</span> <span class="cw" id="cw-cut1-7">Silence</span> <span class="cw" id="cw-cut1-8">at</span> <span class="cw" id="cw-cut1-9">the</span> <span class="cw" id="cw-cut1-10">start</span> <span class="cw" id="cw-cut1-11">goes,</span> <span class="cw" id="cw-cut1-12">long</span> <span class="cw" id="cw-cut1-13">pauses</span> <span class="cw" id="cw-cut1-14">in</span> <span class="cw" id="cw-cut1-15">the</span> <span class="cw" id="cw-cut1-16">middle</span> <span class="cw" id="cw-cut1-17">shrink,</span> <span class="cw" id="cw-cut1-18">and</span> <span class="cw" id="cw-cut1-19">the</span> <span class="cw" id="cw-cut1-20">tail</span> <span class="cw" id="cw-cut1-21">is</span> <span class="cw" id="cw-cut1-22">cut</span> <span class="cw" id="cw-cut1-23">short.</span></p>
+      <p id="cap-cut2" class="clip cap" data-start="68.443" data-duration="9.968" data-track-index="1"><span class="cw" id="cw-cut2-0">The</span> <span class="cw" id="cw-cut2-1">recognizer</span> <span class="cw" id="cw-cut2-2">hears</span> <span class="cw" id="cw-cut2-3">each</span> <span class="cw" id="cw-cut2-4">word</span> <span class="cw" id="cw-cut2-5">about</span> <span class="cw" id="cw-cut2-6">half</span> <span class="cw" id="cw-cut2-7">a</span> <span class="cw" id="cw-cut2-8">second</span> <span class="cw" id="cw-cut2-9">late,</span> <span class="cw" id="cw-cut2-10">and</span> <span class="cw" id="cw-cut2-11">stretches</span> <span class="cw" id="cw-cut2-12">it</span> <span class="cw" id="cw-cut2-13">over</span> <span class="cw" id="cw-cut2-14">the</span> <span class="cw" id="cw-cut2-15">silence</span> <span class="cw" id="cw-cut2-16">that</span> <span class="cw" id="cw-cut2-17">follows.</span> <span class="cw" id="cw-cut2-18">So</span> <span class="cw" id="cw-cut2-19">it</span> <span class="cw" id="cw-cut2-20">answers</span> <span class="cw" id="cw-cut2-21">only</span> <span class="cw" id="cw-cut2-22">one</span> <span class="cw" id="cw-cut2-23">question:</span> <span class="cw" id="cw-cut2-24">where</span> <span class="cw" id="cw-cut2-25">does</span> <span class="cw" id="cw-cut2-26">the</span> <span class="cw" id="cw-cut2-27">last</span> <span class="cw" id="cw-cut2-28">real</span> <span class="cw" id="cw-cut2-29">word</span> <span class="cw" id="cw-cut2-30">start?</span></p>
+      <p id="cap-cut3" class="clip cap" data-start="78.611" data-duration="7.579" data-track-index="1"><span class="cw" id="cw-cut3-0">Any</span> <span class="cw" id="cw-cut3-1">sound</span> <span class="cw" id="cw-cut3-2">after</span> <span class="cw" id="cw-cut3-3">that</span> <span class="cw" id="cw-cut3-4">is</span> <span class="cw" id="cw-cut3-5">not</span> <span class="cw" id="cw-cut3-6">speech.</span> <span class="cw" id="cw-cut3-7">It</span> <span class="cw" id="cw-cut3-8">is</span> <span class="cw" id="cw-cut3-9">a</span> <span class="cw" id="cw-cut3-10">breath,</span> <span class="cw" id="cw-cut3-11">a</span> <span class="cw" id="cw-cut3-12">click,</span> <span class="cw" id="cw-cut3-13">or</span> <span class="cw" id="cw-cut3-14">a</span> <span class="cw" id="cw-cut3-15">second</span> <span class="cw" id="cw-cut3-16">of</span> <span class="cw" id="cw-cut3-17">made</span> <span class="cw" id="cw-cut3-18">up</span> <span class="cw" id="cw-cut3-19">words,</span> <span class="cw" id="cw-cut3-20">and</span> <span class="cw" id="cw-cut3-21">it</span> <span class="cw" id="cw-cut3-22">is</span> <span class="cw" id="cw-cut3-23">spliced</span> <span class="cw" id="cw-cut3-24">out.</span></p>
+      <p id="cap-words" class="clip cap" data-start="89.64" data-duration="11.626" data-track-index="1"><span class="cw" id="cw-words-0">Then</span> <span class="cw" id="cw-words-1">what</span> <span class="cw" id="cw-words-2">was</span> <span class="cw" id="cw-words-3">meant</span> <span class="cw" id="cw-words-4">is</span> <span class="cw" id="cw-words-5">lined</span> <span class="cw" id="cw-words-6">up</span> <span class="cw" id="cw-words-7">with</span> <span class="cw" id="cw-words-8">what</span> <span class="cw" id="cw-words-9">was</span> <span class="cw" id="cw-words-10">heard,</span> <span class="cw" id="cw-words-11">word</span> <span class="cw" id="cw-words-12">by</span> <span class="cw" id="cw-words-13">word.</span> <span class="cw" id="cw-words-14">Twenty</span> <span class="cw" id="cw-words-15">and</span> <span class="cw" id="cw-words-16">the</span> <span class="cw" id="cw-words-17">digits</span> <span class="cw" id="cw-words-18">two</span> <span class="cw" id="cw-words-19">zero</span> <span class="cw" id="cw-words-20">count</span> <span class="cw" id="cw-words-21">as</span> <span class="cw" id="cw-words-22">the</span> <span class="cw" id="cw-words-23">same.</span> <span class="cw" id="cw-words-24">A</span> <span class="cw" id="cw-words-25">missing</span> <span class="cw" id="cw-words-26">or</span> <span class="cw" id="cw-words-27">invented</span> <span class="cw" id="cw-words-28">word</span> <span class="cw" id="cw-words-29">costs</span> <span class="cw" id="cw-words-30">points.</span></p>
+      <p id="cap-lab1" class="clip cap" data-start="104.516" data-duration="6.423" data-track-index="1"><span class="cw" id="cw-lab1-0">Hard</span> <span class="cw" id="cw-lab1-1">words</span> <span class="cw" id="cw-lab1-2">get</span> <span class="cw" id="cw-lab1-3">an</span> <span class="cw" id="cw-lab1-4">experiment.</span> <span class="cw" id="cw-lab1-5">Each</span> <span class="cw" id="cw-lab1-6">spelling</span> <span class="cw" id="cw-lab1-7">is</span> <span class="cw" id="cw-lab1-8">voiced,</span> <span class="cw" id="cw-lab1-9">and</span> <span class="cw" id="cw-lab1-10">the</span> <span class="cw" id="cw-lab1-11">recognizer</span> <span class="cw" id="cw-lab1-12">reports</span> <span class="cw" id="cw-lab1-13">what</span> <span class="cw" id="cw-lab1-14">it</span> <span class="cw" id="cw-lab1-15">heard.</span></p>
+      <p id="cap-lab2" class="clip cap" data-start="111.139" data-duration="8.57" data-track-index="1"><span class="cw" id="cw-lab2-0">Kubernetes</span> <span class="cw" id="cw-lab2-1">works</span> <span class="cw" id="cw-lab2-2">as</span> <span class="cw" id="cw-lab2-3">written.</span> <span class="cw" id="cw-lab2-4">The</span> <span class="cw" id="cw-lab2-5">command</span> <span class="cw" id="cw-lab2-6">line</span> <span class="cw" id="cw-lab2-7">tool,</span> <span class="cw" id="cw-lab2-8">written</span> <span class="cw" id="cw-lab2-9">as</span> <span class="cw" id="cw-lab2-10">it</span> <span class="cw" id="cw-lab2-11">is</span> <span class="cw" id="cw-lab2-12">spelled,</span> <span class="cw" id="cw-lab2-13">comes</span> <span class="cw" id="cw-lab2-14">back</span> <span class="cw" id="cw-lab2-15">as</span> <span class="cw" id="cw-lab2-16">nonsense,</span> <span class="cw" id="cw-lab2-17">and</span> <span class="cw" id="cw-lab2-18">only</span> <span class="cw" id="cw-lab2-19">cube</span> <span class="cw" id="cw-lab2-20">control</span> <span class="cw" id="cw-lab2-21">gets</span> <span class="cw" id="cw-lab2-22">close.</span></p>
+      <p id="cap-notes" class="clip cap" data-start="120.859" data-duration="10.687" data-track-index="1"><span class="cw" id="cw-notes-0">Before</span> <span class="cw" id="cw-notes-1">voicing,</span> <span class="cw" id="cw-notes-2">a</span> <span class="cw" id="cw-notes-3">planning</span> <span class="cw" id="cw-notes-4">model</span> <span class="cw" id="cw-notes-5">writes</span> <span class="cw" id="cw-notes-6">a</span> <span class="cw" id="cw-notes-7">pronunciation</span> <span class="cw" id="cw-notes-8">list.</span> <span class="cw" id="cw-notes-9">While</span> <span class="cw" id="cw-notes-10">listening,</span> <span class="cw" id="cw-notes-11">I</span> <span class="cw" id="cw-notes-12">can</span> <span class="cw" id="cw-notes-13">leave</span> <span class="cw" id="cw-notes-14">a</span> <span class="cw" id="cw-notes-15">note</span> <span class="cw" id="cw-notes-16">on</span> <span class="cw" id="cw-notes-17">any</span> <span class="cw" id="cw-notes-18">line,</span> <span class="cw" id="cw-notes-19">typed</span> <span class="cw" id="cw-notes-20">or</span> <span class="cw" id="cw-notes-21">spoken,</span> <span class="cw" id="cw-notes-22">and</span> <span class="cw" id="cw-notes-23">it</span> <span class="cw" id="cw-notes-24">becomes</span> <span class="cw" id="cw-notes-25">a</span> <span class="cw" id="cw-notes-26">new</span> <span class="cw" id="cw-notes-27">spelling</span> <span class="cw" id="cw-notes-28">or</span> <span class="cw" id="cw-notes-29">a</span> <span class="cw" id="cw-notes-30">rewrite.</span></p>
+      <p id="cap-hnfm" class="clip cap" data-start="133.996" data-duration="9.938" data-track-index="1"><span class="cw" id="cw-hnfm-0">hn.fm,</span> <span class="cw" id="cw-hnfm-1">my</span> <span class="cw" id="cw-hnfm-2">Hacker</span> <span class="cw" id="cw-hnfm-3">News</span> <span class="cw" id="cw-hnfm-4">radio,</span> <span class="cw" id="cw-hnfm-5">made</span> <span class="cw" id="cw-hnfm-6">the</span> <span class="cw" id="cw-hnfm-7">other</span> <span class="cw" id="cw-hnfm-8">choice:</span> <span class="cw" id="cw-hnfm-9">Magpie</span> <span class="cw" id="cw-hnfm-10">voices,</span> <span class="cw" id="cw-hnfm-11">fast</span> <span class="cw" id="cw-hnfm-12">and</span> <span class="cw" id="cw-hnfm-13">levelled.</span> <span class="cw" id="cw-hnfm-14">Here</span> <span class="cw" id="cw-hnfm-15">the</span> <span class="cw" id="cw-hnfm-16">two</span> <span class="cw" id="cw-hnfm-17">meet:</span> <span class="cw" id="cw-hnfm-18">its</span> <span class="cw" id="cw-hnfm-19">speed</span> <span class="cw" id="cw-hnfm-20">and</span> <span class="cw" id="cw-hnfm-21">clean</span> <span class="cw" id="cw-hnfm-22">up,</span> <span class="cw" id="cw-hnfm-23">with</span> <span class="cw" id="cw-hnfm-24">a</span> <span class="cw" id="cw-hnfm-25">cloned</span> <span class="cw" id="cw-hnfm-26">voice</span> <span class="cw" id="cw-hnfm-27">and</span> <span class="cw" id="cw-hnfm-28">every</span> <span class="cw" id="cw-hnfm-29">check.</span></p>
+      <p id="cap-app" class="clip cap" data-start="145.084" data-duration="6.2" data-track-index="1"><span class="cw" id="cw-app-0">In</span> <span class="cw" id="cw-app-1">Inference</span> <span class="cw" id="cw-app-2">Club,</span> <span class="cw" id="cw-app-3">every</span> <span class="cw" id="cw-app-4">piece</span> <span class="cw" id="cw-app-5">shows</span> <span class="cw" id="cw-app-6">its</span> <span class="cw" id="cw-app-7">waveform</span> <span class="cw" id="cw-app-8">with</span> <span class="cw" id="cw-app-9">each</span> <span class="cw" id="cw-app-10">cut</span> <span class="cw" id="cw-app-11">drawn</span> <span class="cw" id="cw-app-12">on</span> <span class="cw" id="cw-app-13">it,</span> <span class="cw" id="cw-app-14">what</span> <span class="cw" id="cw-app-15">was</span> <span class="cw" id="cw-app-16">heard,</span> <span class="cw" id="cw-app-17">and</span> <span class="cw" id="cw-app-18">its</span> <span class="cw" id="cw-app-19">score.</span></p>
+      <p id="cap-close" class="clip cap" data-start="152.434" data-duration="2.801" data-track-index="1"><span class="cw" id="cw-close-0">Every</span> <span class="cw" id="cw-close-1">word</span> <span class="cw" id="cw-close-2">you</span> <span class="cw" id="cw-close-3">just</span> <span class="cw" id="cw-close-4">heard</span> <span class="cw" id="cw-close-5">went</span> <span class="cw" id="cw-close-6">through</span> <span class="cw" id="cw-close-7">that</span> <span class="cw" id="cw-close-8">loop.</span></p>
+      </div>
+      <audio id="vo-open1" class="clip" src="assets/voice/open1.wav" data-start="1.2" data-duration="7.662" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-open2" class="clip" src="assets/voice/open2.wav" data-start="9.312" data-duration="8.713" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-speed1" class="clip" src="assets/voice/speed1.wav" data-start="19.425" data-duration="7.946" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-speed2" class="clip" src="assets/voice/speed2.wav" data-start="27.821" data-duration="6.636" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-seeds" class="clip" src="assets/voice/seeds.wav" data-start="38.357" data-duration="9.679" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-loop" class="clip" src="assets/voice/loop.wav" data-start="49.436" data-duration="10.507" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-cut1" class="clip" src="assets/voice/cut1.wav" data-start="61.343" data-duration="6.65" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-cut2" class="clip" src="assets/voice/cut2.wav" data-start="68.443" data-duration="9.718" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-cut3" class="clip" src="assets/voice/cut3.wav" data-start="78.611" data-duration="7.329" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-words" class="clip" src="assets/voice/words.wav" data-start="89.64" data-duration="11.376" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-lab1" class="clip" src="assets/voice/lab1.wav" data-start="104.516" data-duration="6.173" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-lab2" class="clip" src="assets/voice/lab2.wav" data-start="111.139" data-duration="8.32" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-notes" class="clip" src="assets/voice/notes.wav" data-start="120.859" data-duration="10.437" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-hnfm" class="clip" src="assets/voice/hnfm.wav" data-start="133.996" data-duration="9.688" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-app" class="clip" src="assets/voice/app.wav" data-start="145.084" data-duration="5.95" data-track-index="10" data-volume="1"></audio>
+      <audio id="vo-close" class="clip" src="assets/voice/close.wav" data-start="152.434" data-duration="2.551" data-track-index="10" data-volume="1"></audio>
+      <audio id="bed" class="clip" src="assets/music/bed.mp3" data-start="0" data-duration="165.485" data-track-index="11" data-volume="0.12"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.set("#cw-open1-0", { color: "#17181A" }, 1.35);
+      tl.set("#cw-open1-1", { color: "#17181A" }, 1.59);
+      tl.set("#cw-open1-2", { color: "#17181A" }, 1.67);
+      tl.set("#cw-open1-3", { color: "#17181A" }, 1.83);
+      tl.set("#cw-open1-4", { color: "#17181A" }, 1.99);
+      tl.set("#cw-open1-5", { color: "#17181A" }, 2.71);
+      tl.set("#cw-open1-6", { color: "#17181A" }, 2.95);
+      tl.set("#cw-open1-7", { color: "#17181A" }, 3.19);
+      tl.set("#cw-open1-8", { color: "#17181A" }, 3.67);
+      tl.set("#cw-open1-9", { color: "#17181A" }, 3.75);
+      tl.set("#cw-open1-10", { color: "#17181A" }, 3.99);
+      tl.set("#cw-open1-11", { color: "#17181A" }, 4.23);
+      tl.set("#cw-open1-12", { color: "#17181A" }, 4.63);
+      tl.set("#cw-open1-13", { color: "#17181A" }, 5.03);
+      tl.set("#cw-open1-14", { color: "#17181A" }, 5.43);
+      tl.set("#cw-open1-15", { color: "#17181A" }, 5.99);
+      tl.set("#cw-open1-16", { color: "#17181A" }, 6.31);
+      tl.set("#cw-open1-17", { color: "#17181A" }, 6.47);
+      tl.set("#cw-open1-18", { color: "#17181A" }, 6.79);
+      tl.set("#cw-open1-19", { color: "#17181A" }, 7.03);
+      tl.set("#cw-open1-20", { color: "#17181A" }, 7.19);
+      tl.set("#cw-open1-21", { color: "#17181A" }, 8.07);
+      tl.set("#cw-open1-22", { color: "#17181A" }, 8.23);
+      tl.set("#cw-open1-23", { color: "#17181A" }, 8.47);
+      tl.set("#cw-open1-24", { color: "#17181A" }, 8.55);
+      tl.set("#cw-open1-25", { color: "#17181A" }, 8.63);
+      tl.set("#cw-open2-0", { color: "#17181A" }, 9.462);
+      tl.set("#cw-open2-1", { color: "#17181A" }, 9.862);
+      tl.set("#cw-open2-2", { color: "#17181A" }, 10.102);
+      tl.set("#cw-open2-3", { color: "#17181A" }, 10.262);
+      tl.set("#cw-open2-4", { color: "#17181A" }, 10.502);
+      tl.set("#cw-open2-5", { color: "#17181A" }, 10.662);
+      tl.set("#cw-open2-6", { color: "#17181A" }, 10.742);
+      tl.set("#cw-open2-7", { color: "#17181A" }, 10.902);
+      tl.set("#cw-open2-8", { color: "#17181A" }, 11.302);
+      tl.set("#cw-open2-9", { color: "#17181A" }, 11.382);
+      tl.set("#cw-open2-10", { color: "#17181A" }, 11.782);
+      tl.set("#cw-open2-11", { color: "#17181A" }, 11.942);
+      tl.set("#cw-open2-12", { color: "#17181A" }, 12.902);
+      tl.set("#cw-open2-13", { color: "#17181A" }, 13.222);
+      tl.set("#cw-open2-14", { color: "#17181A" }, 13.702);
+      tl.set("#cw-open2-15", { color: "#17181A" }, 14.102);
+      tl.set("#cw-open2-16", { color: "#17181A" }, 14.342);
+      tl.set("#cw-open2-17", { color: "#17181A" }, 14.582);
+      tl.set("#cw-open2-18", { color: "#17181A" }, 15.062);
+      tl.set("#cw-open2-19", { color: "#17181A" }, 15.382);
+      tl.set("#cw-open2-20", { color: "#17181A" }, 16.022);
+      tl.set("#cw-open2-21", { color: "#17181A" }, 16.102);
+      tl.set("#cw-open2-22", { color: "#17181A" }, 16.342);
+      tl.set("#cw-open2-23", { color: "#17181A" }, 16.662);
+      tl.set("#cw-open2-24", { color: "#17181A" }, 16.822);
+      tl.set("#cw-open2-25", { color: "#17181A" }, 16.982);
+      tl.set("#cw-open2-26", { color: "#17181A" }, 17.142);
+      tl.set("#cw-speed1-0", { color: "#17181A" }, 19.575);
+      tl.set("#cw-speed1-1", { color: "#17181A" }, 19.975);
+      tl.set("#cw-speed1-2", { color: "#17181A" }, 22.135);
+      tl.set("#cw-speed1-3", { color: "#17181A" }, 22.535);
+      tl.set("#cw-speed1-4", { color: "#17181A" }, 22.855);
+      tl.set("#cw-speed1-5", { color: "#17181A" }, 22.935);
+      tl.set("#cw-speed1-6", { color: "#17181A" }, 23.415);
+      tl.set("#cw-speed1-7", { color: "#17181A" }, 23.495);
+      tl.set("#cw-speed1-8", { color: "#17181A" }, 23.655);
+      tl.set("#cw-speed1-9", { color: "#17181A" }, 23.735);
+      tl.set("#cw-speed1-10", { color: "#17181A" }, 24.855);
+      tl.set("#cw-speed1-11", { color: "#17181A" }, 25.015);
+      tl.set("#cw-speed1-12", { color: "#17181A" }, 25.335);
+      tl.set("#cw-speed1-13", { color: "#17181A" }, 25.415);
+      tl.set("#cw-speed1-14", { color: "#17181A" }, 25.815);
+      tl.set("#cw-speed1-15", { color: "#17181A" }, 26.055);
+      tl.set("#cw-speed1-16", { color: "#17181A" }, 26.135);
+      tl.set("#cw-speed1-17", { color: "#17181A" }, 26.295);
+      tl.set("#cw-speed1-18", { color: "#17181A" }, 26.695);
+      tl.set("#cw-speed2-0", { color: "#17181A" }, 28.058);
+      tl.set("#cw-speed2-1", { color: "#17181A" }, 28.296);
+      tl.set("#cw-speed2-2", { color: "#17181A" }, 28.533);
+      tl.set("#cw-speed2-3", { color: "#17181A" }, 28.771);
+      tl.set("#cw-speed2-4", { color: "#17181A" }, 29.011);
+      tl.set("#cw-speed2-5", { color: "#17181A" }, 29.251);
+      tl.set("#cw-speed2-6", { color: "#17181A" }, 29.411);
+      tl.set("#cw-speed2-7", { color: "#17181A" }, 30.211);
+      tl.set("#cw-speed2-8", { color: "#17181A" }, 30.451);
+      tl.set("#cw-speed2-9", { color: "#17181A" }, 30.691);
+      tl.set("#cw-speed2-10", { color: "#17181A" }, 30.931);
+      tl.set("#cw-speed2-11", { color: "#17181A" }, 31.091);
+      tl.set("#cw-speed2-12", { color: "#17181A" }, 31.971);
+      tl.set("#cw-speed2-13", { color: "#17181A" }, 32.131);
+      tl.set("#cw-speed2-14", { color: "#17181A" }, 32.531);
+      tl.set("#cw-speed2-15", { color: "#17181A" }, 32.851);
+      tl.set("#cw-speed2-16", { color: "#17181A" }, 33.011);
+      tl.set("#cw-speed2-17", { color: "#17181A" }, 33.331);
+      tl.set("#cw-speed2-18", { color: "#17181A" }, 33.491);
+      tl.set("#cw-speed2-19", { color: "#17181A" }, 33.571);
+      tl.set("#cw-speed2-20", { color: "#17181A" }, 33.651);
+      tl.set("#cw-seeds-0", { color: "#17181A" }, 38.997);
+      tl.set("#cw-seeds-1", { color: "#17181A" }, 39.237);
+      tl.set("#cw-seeds-2", { color: "#17181A" }, 39.397);
+      tl.set("#cw-seeds-3", { color: "#17181A" }, 39.557);
+      tl.set("#cw-seeds-4", { color: "#17181A" }, 40.277);
+      tl.set("#cw-seeds-5", { color: "#17181A" }, 40.677);
+      tl.set("#cw-seeds-6", { color: "#17181A" }, 40.917);
+      tl.set("#cw-seeds-7", { color: "#17181A" }, 41.724);
+      tl.set("#cw-seeds-8", { color: "#17181A" }, 42.124);
+      tl.set("#cw-seeds-9", { color: "#17181A" }, 42.364);
+      tl.set("#cw-seeds-10", { color: "#17181A" }, 42.604);
+      tl.set("#cw-seeds-11", { color: "#17181A" }, 42.844);
+      tl.set("#cw-seeds-12", { color: "#17181A" }, 43.084);
+      tl.set("#cw-seeds-13", { color: "#17181A" }, 44.204);
+      tl.set("#cw-seeds-14", { color: "#17181A" }, 44.524);
+      tl.set("#cw-seeds-15", { color: "#17181A" }, 44.684);
+      tl.set("#cw-seeds-16", { color: "#17181A" }, 45.084);
+      tl.set("#cw-seeds-17", { color: "#17181A" }, 45.484);
+      tl.set("#cw-seeds-18", { color: "#17181A" }, 45.724);
+      tl.set("#cw-seeds-19", { color: "#17181A" }, 45.964);
+      tl.set("#cw-seeds-20", { color: "#17181A" }, 46.684);
+      tl.set("#cw-seeds-21", { color: "#17181A" }, 46.764);
+      tl.set("#cw-seeds-22", { color: "#17181A" }, 47.244);
+      tl.set("#cw-seeds-23", { color: "#17181A" }, 47.404);
+      tl.set("#cw-seeds-24", { color: "#17181A" }, 47.484);
+      tl.set("#cw-seeds-25", { color: "#17181A" }, 47.724);
+      tl.set("#cw-loop-0", { color: "#17181A" }, 50.076);
+      tl.set("#cw-loop-1", { color: "#17181A" }, 50.236);
+      tl.set("#cw-loop-2", { color: "#17181A" }, 50.476);
+      tl.set("#cw-loop-3", { color: "#17181A" }, 50.796);
+      tl.set("#cw-loop-4", { color: "#17181A" }, 50.876);
+      tl.set("#cw-loop-5", { color: "#17181A" }, 51.116);
+      tl.set("#cw-loop-6", { color: "#17181A" }, 51.356);
+      tl.set("#cw-loop-7", { color: "#17181A" }, 51.756);
+      tl.set("#cw-loop-8", { color: "#17181A" }, 52.396);
+      tl.set("#cw-loop-9", { color: "#17181A" }, 52.956);
+      tl.set("#cw-loop-10", { color: "#17181A" }, 53.356);
+      tl.set("#cw-loop-11", { color: "#17181A" }, 53.756);
+      tl.set("#cw-loop-12", { color: "#17181A" }, 54.316);
+      tl.set("#cw-loop-13", { color: "#17181A" }, 54.556);
+      tl.set("#cw-loop-14", { color: "#17181A" }, 55.276);
+      tl.set("#cw-loop-15", { color: "#17181A" }, 55.516);
+      tl.set("#cw-loop-16", { color: "#17181A" }, 55.756);
+      tl.set("#cw-loop-17", { color: "#17181A" }, 55.836);
+      tl.set("#cw-loop-18", { color: "#17181A" }, 55.996);
+      tl.set("#cw-loop-19", { color: "#17181A" }, 56.236);
+      tl.set("#cw-loop-20", { color: "#17181A" }, 57.356);
+      tl.set("#cw-loop-21", { color: "#17181A" }, 58.076);
+      tl.set("#cw-loop-22", { color: "#17181A" }, 58.236);
+      tl.set("#cw-loop-23", { color: "#17181A" }, 58.316);
+      tl.set("#cw-loop-24", { color: "#17181A" }, 58.476);
+      tl.set("#cw-loop-25", { color: "#17181A" }, 58.876);
+      tl.set("#cw-loop-26", { color: "#17181A" }, 59.036);
+      tl.set("#cw-loop-27", { color: "#17181A" }, 59.356);
+      tl.set("#cw-loop-28", { color: "#17181A" }, 59.756);
+      tl.set("#cw-cut1-0", { color: "#17181A" }, 61.493);
+      tl.set("#cw-cut1-1", { color: "#17181A" }, 61.813);
+      tl.set("#cw-cut1-2", { color: "#17181A" }, 61.973);
+      tl.set("#cw-cut1-3", { color: "#17181A" }, 62.133);
+      tl.set("#cw-cut1-4", { color: "#17181A" }, 62.213);
+      tl.set("#cw-cut1-5", { color: "#17181A" }, 62.453);
+      tl.set("#cw-cut1-6", { color: "#17181A" }, 62.853);
+      tl.set("#cw-cut1-7", { color: "#17181A" }, 63.499);
+      tl.set("#cw-cut1-8", { color: "#17181A" }, 63.819);
+      tl.set("#cw-cut1-9", { color: "#17181A" }, 63.979);
+      tl.set("#cw-cut1-10", { color: "#17181A" }, 64.139);
+      tl.set("#cw-cut1-11", { color: "#17181A" }, 64.459);
+      tl.set("#cw-cut1-12", { color: "#17181A" }, 65.419);
+      tl.set("#cw-cut1-13", { color: "#17181A" }, 65.659);
+      tl.set("#cw-cut1-14", { color: "#17181A" }, 65.979);
+      tl.set("#cw-cut1-15", { color: "#17181A" }, 66.139);
+      tl.set("#cw-cut1-16", { color: "#17181A" }, 66.219);
+      tl.set("#cw-cut1-17", { color: "#17181A" }, 66.459);
+      tl.set("#cw-cut1-18", { color: "#17181A" }, 66.699);
+      tl.set("#cw-cut1-19", { color: "#17181A" }, 66.859);
+      tl.set("#cw-cut1-20", { color: "#17181A" }, 66.939);
+      tl.set("#cw-cut1-21", { color: "#17181A" }, 67.179);
+      tl.set("#cw-cut1-22", { color: "#17181A" }, 67.339);
+      tl.set("#cw-cut1-23", { color: "#17181A" }, 67.579);
+      tl.set("#cw-cut2-0", { color: "#17181A" }, 68.593);
+      tl.set("#cw-cut2-1", { color: "#17181A" }, 68.993);
+      tl.set("#cw-cut2-2", { color: "#17181A" }, 69.553);
+      tl.set("#cw-cut2-3", { color: "#17181A" }, 69.873);
+      tl.set("#cw-cut2-4", { color: "#17181A" }, 70.033);
+      tl.set("#cw-cut2-5", { color: "#17181A" }, 70.193);
+      tl.set("#cw-cut2-6", { color: "#17181A" }, 70.353);
+      tl.set("#cw-cut2-7", { color: "#17181A" }, 70.513);
+      tl.set("#cw-cut2-8", { color: "#17181A" }, 70.593);
+      tl.set("#cw-cut2-9", { color: "#17181A" }, 70.913);
+      tl.set("#cw-cut2-10", { color: "#17181A" }, 71.473);
+      tl.set("#cw-cut2-11", { color: "#17181A" }, 71.633);
+      tl.set("#cw-cut2-12", { color: "#17181A" }, 72.033);
+      tl.set("#cw-cut2-13", { color: "#17181A" }, 72.193);
+      tl.set("#cw-cut2-14", { color: "#17181A" }, 72.273);
+      tl.set("#cw-cut2-15", { color: "#17181A" }, 72.433);
+      tl.set("#cw-cut2-16", { color: "#17181A" }, 72.833);
+      tl.set("#cw-cut2-17", { color: "#17181A" }, 72.993);
+      tl.set("#cw-cut2-18", { color: "#17181A" }, 73.667);
+      tl.set("#cw-cut2-19", { color: "#17181A" }, 73.827);
+      tl.set("#cw-cut2-20", { color: "#17181A" }, 73.987);
+      tl.set("#cw-cut2-21", { color: "#17181A" }, 74.227);
+      tl.set("#cw-cut2-22", { color: "#17181A" }, 74.387);
+      tl.set("#cw-cut2-23", { color: "#17181A" }, 74.547);
+      tl.set("#cw-cut2-24", { color: "#17181A" }, 75.229);
+      tl.set("#cw-cut2-25", { color: "#17181A" }, 75.469);
+      tl.set("#cw-cut2-26", { color: "#17181A" }, 75.629);
+      tl.set("#cw-cut2-27", { color: "#17181A" }, 75.709);
+      tl.set("#cw-cut2-28", { color: "#17181A" }, 76.029);
+      tl.set("#cw-cut2-29", { color: "#17181A" }, 76.189);
+      tl.set("#cw-cut2-30", { color: "#17181A" }, 76.509);
+      tl.set("#cw-cut3-0", { color: "#17181A" }, 78.761);
+      tl.set("#cw-cut3-1", { color: "#17181A" }, 79.081);
+      tl.set("#cw-cut3-2", { color: "#17181A" }, 79.321);
+      tl.set("#cw-cut3-3", { color: "#17181A" }, 79.481);
+      tl.set("#cw-cut3-4", { color: "#17181A" }, 79.641);
+      tl.set("#cw-cut3-5", { color: "#17181A" }, 79.801);
+      tl.set("#cw-cut3-6", { color: "#17181A" }, 79.961);
+      tl.set("#cw-cut3-7", { color: "#17181A" }, 81.001);
+      tl.set("#cw-cut3-8", { color: "#17181A" }, 81.081);
+      tl.set("#cw-cut3-9", { color: "#17181A" }, 81.241);
+      tl.set("#cw-cut3-10", { color: "#17181A" }, 81.533);
+      tl.set("#cw-cut3-11", { color: "#17181A" }, 81.896);
+      tl.set("#cw-cut3-12", { color: "#17181A" }, 82.056);
+      tl.set("#cw-cut3-13", { color: "#17181A" }, 82.536);
+      tl.set("#cw-cut3-14", { color: "#17181A" }, 82.696);
+      tl.set("#cw-cut3-15", { color: "#17181A" }, 82.856);
+      tl.set("#cw-cut3-16", { color: "#17181A" }, 83.096);
+      tl.set("#cw-cut3-17", { color: "#17181A" }, 83.256);
+      tl.set("#cw-cut3-18", { color: "#17181A" }, 83.496);
+      tl.set("#cw-cut3-19", { color: "#17181A" }, 83.656);
+      tl.set("#cw-cut3-20", { color: "#17181A" }, 84.776);
+      tl.set("#cw-cut3-21", { color: "#17181A" }, 84.936);
+      tl.set("#cw-cut3-22", { color: "#17181A" }, 85.096);
+      tl.set("#cw-cut3-23", { color: "#17181A" }, 85.336);
+      tl.set("#cw-cut3-24", { color: "#17181A" }, 85.736);
+      tl.set("#cw-words-0", { color: "#17181A" }, 89.79);
+      tl.set("#cw-words-1", { color: "#17181A" }, 90.03);
+      tl.set("#cw-words-2", { color: "#17181A" }, 90.19);
+      tl.set("#cw-words-3", { color: "#17181A" }, 90.35);
+      tl.set("#cw-words-4", { color: "#17181A" }, 90.59);
+      tl.set("#cw-words-5", { color: "#17181A" }, 90.83);
+      tl.set("#cw-words-6", { color: "#17181A" }, 91.15);
+      tl.set("#cw-words-7", { color: "#17181A" }, 91.31);
+      tl.set("#cw-words-8", { color: "#17181A" }, 91.47);
+      tl.set("#cw-words-9", { color: "#17181A" }, 91.71);
+      tl.set("#cw-words-10", { color: "#17181A" }, 91.95);
+      tl.set("#cw-words-11", { color: "#17181A" }, 92.91);
+      tl.set("#cw-words-12", { color: "#17181A" }, 93.07);
+      tl.set("#cw-words-13", { color: "#17181A" }, 93.15);
+      tl.set("#cw-words-14", { color: "#17181A" }, 94.51);
+      tl.set("#cw-words-15", { color: "#17181A" }, 94.83);
+      tl.set("#cw-words-16", { color: "#17181A" }, 94.99);
+      tl.set("#cw-words-17", { color: "#17181A" }, 95.07);
+      tl.set("#cw-words-18", { color: "#17181A" }, 95.95);
+      tl.set("#cw-words-19", { color: "#17181A" }, 96.11);
+      tl.set("#cw-words-20", { color: "#17181A" }, 96.43);
+      tl.set("#cw-words-21", { color: "#17181A" }, 96.91);
+      tl.set("#cw-words-22", { color: "#17181A" }, 97.15);
+      tl.set("#cw-words-23", { color: "#17181A" }, 97.31);
+      tl.set("#cw-words-24", { color: "#17181A" }, 98.19);
+      tl.set("#cw-words-25", { color: "#17181A" }, 98.35);
+      tl.set("#cw-words-26", { color: "#17181A" }, 98.67);
+      tl.set("#cw-words-27", { color: "#17181A" }, 98.99);
+      tl.set("#cw-words-28", { color: "#17181A" }, 99.31);
+      tl.set("#cw-words-29", { color: "#17181A" }, 99.95);
+      tl.set("#cw-words-30", { color: "#17181A" }, 100.35);
+      tl.set("#cw-lab1-0", { color: "#17181A" }, 104.666);
+      tl.set("#cw-lab1-1", { color: "#17181A" }, 104.986);
+      tl.set("#cw-lab1-2", { color: "#17181A" }, 105.226);
+      tl.set("#cw-lab1-3", { color: "#17181A" }, 105.466);
+      tl.set("#cw-lab1-4", { color: "#17181A" }, 105.546);
+      tl.set("#cw-lab1-5", { color: "#17181A" }, 107.146);
+      tl.set("#cw-lab1-6", { color: "#17181A" }, 107.466);
+      tl.set("#cw-lab1-7", { color: "#17181A" }, 107.706);
+      tl.set("#cw-lab1-8", { color: "#17181A" }, 107.866);
+      tl.set("#cw-lab1-9", { color: "#17181A" }, 108.346);
+      tl.set("#cw-lab1-10", { color: "#17181A" }, 108.506);
+      tl.set("#cw-lab1-11", { color: "#17181A" }, 108.586);
+      tl.set("#cw-lab1-12", { color: "#17181A" }, 109.226);
+      tl.set("#cw-lab1-13", { color: "#17181A" }, 109.706);
+      tl.set("#cw-lab1-14", { color: "#17181A" }, 109.946);
+      tl.set("#cw-lab1-15", { color: "#17181A" }, 110.026);
+      tl.set("#cw-lab2-0", { color: "#17181A" }, 111.779);
+      tl.set("#cw-lab2-1", { color: "#17181A" }, 112.419);
+      tl.set("#cw-lab2-2", { color: "#17181A" }, 112.739);
+      tl.set("#cw-lab2-3", { color: "#17181A" }, 112.962);
+      tl.set("#cw-lab2-4", { color: "#17181A" }, 113.444);
+      tl.set("#cw-lab2-5", { color: "#17181A" }, 113.684);
+      tl.set("#cw-lab2-6", { color: "#17181A" }, 114.004);
+      tl.set("#cw-lab2-7", { color: "#17181A" }, 114.244);
+      tl.set("#cw-lab2-8", { color: "#17181A" }, 114.948);
+      tl.set("#cw-lab2-9", { color: "#17181A" }, 115.188);
+      tl.set("#cw-lab2-10", { color: "#17181A" }, 115.348);
+      tl.set("#cw-lab2-11", { color: "#17181A" }, 115.588);
+      tl.set("#cw-lab2-12", { color: "#17181A" }, 115.748);
+      tl.set("#cw-lab2-13", { color: "#17181A" }, 116.308);
+      tl.set("#cw-lab2-14", { color: "#17181A" }, 116.468);
+      tl.set("#cw-lab2-15", { color: "#17181A" }, 116.868);
+      tl.set("#cw-lab2-16", { color: "#17181A" }, 116.948);
+      tl.set("#cw-lab2-17", { color: "#17181A" }, 118.148);
+      tl.set("#cw-lab2-18", { color: "#17181A" }, 118.228);
+      tl.set("#cw-lab2-19", { color: "#17181A" }, 118.468);
+      tl.set("#cw-lab2-20", { color: "#17181A" }, 118.708);
+      tl.set("#cw-lab2-21", { color: "#17181A" }, 119.028);
+      tl.set("#cw-lab2-22", { color: "#17181A" }, 119.188);
+      tl.set("#cw-notes-0", { color: "#17181A" }, 121.579);
+      tl.set("#cw-notes-1", { color: "#17181A" }, 122.139);
+      tl.set("#cw-notes-2", { color: "#17181A" }, 122.939);
+      tl.set("#cw-notes-3", { color: "#17181A" }, 123.179);
+      tl.set("#cw-notes-4", { color: "#17181A" }, 123.419);
+      tl.set("#cw-notes-5", { color: "#17181A" }, 123.739);
+      tl.set("#cw-notes-6", { color: "#17181A" }, 123.979);
+      tl.set("#cw-notes-7", { color: "#17181A" }, 124.139);
+      tl.set("#cw-notes-8", { color: "#17181A" }, 124.619);
+      tl.set("#cw-notes-9", { color: "#17181A" }, 125.419);
+      tl.set("#cw-notes-10", { color: "#17181A" }, 125.579);
+      tl.set("#cw-notes-11", { color: "#17181A" }, 125.979);
+      tl.set("#cw-notes-12", { color: "#17181A" }, 126.059);
+      tl.set("#cw-notes-13", { color: "#17181A" }, 126.139);
+      tl.set("#cw-notes-14", { color: "#17181A" }, 126.459);
+      tl.set("#cw-notes-15", { color: "#17181A" }, 126.539);
+      tl.set("#cw-notes-16", { color: "#17181A" }, 126.699);
+      tl.set("#cw-notes-17", { color: "#17181A" }, 126.939);
+      tl.set("#cw-notes-18", { color: "#17181A" }, 127.099);
+      tl.set("#cw-notes-19", { color: "#17181A" }, 127.659);
+      tl.set("#cw-notes-20", { color: "#17181A" }, 127.899);
+      tl.set("#cw-notes-21", { color: "#17181A" }, 127.979);
+      tl.set("#cw-notes-22", { color: "#17181A" }, 128.859);
+      tl.set("#cw-notes-23", { color: "#17181A" }, 129.019);
+      tl.set("#cw-notes-24", { color: "#17181A" }, 129.099);
+      tl.set("#cw-notes-25", { color: "#17181A" }, 129.499);
+      tl.set("#cw-notes-26", { color: "#17181A" }, 129.579);
+      tl.set("#cw-notes-27", { color: "#17181A" }, 129.819);
+      tl.set("#cw-notes-28", { color: "#17181A" }, 130.299);
+      tl.set("#cw-notes-29", { color: "#17181A" }, 130.539);
+      tl.set("#cw-notes-30", { color: "#17181A" }, 130.619);
+      tl.set("#cw-hnfm-0", { color: "#17181A" }, 134.146);
+      tl.set("#cw-hnfm-1", { color: "#17181A" }, 135.106);
+      tl.set("#cw-hnfm-2", { color: "#17181A" }, 135.266);
+      tl.set("#cw-hnfm-3", { color: "#17181A" }, 135.586);
+      tl.set("#cw-hnfm-4", { color: "#17181A" }, 135.826);
+      tl.set("#cw-hnfm-5", { color: "#17181A" }, 136.226);
+      tl.set("#cw-hnfm-6", { color: "#17181A" }, 136.386);
+      tl.set("#cw-hnfm-7", { color: "#17181A" }, 136.546);
+      tl.set("#cw-hnfm-8", { color: "#17181A" }, 136.626);
+      tl.set("#cw-hnfm-9", { color: "#17181A" }, 137.426);
+      tl.set("#cw-hnfm-10", { color: "#17181A" }, 137.986);
+      tl.set("#cw-hnfm-11", { color: "#17181A" }, 138.706);
+      tl.set("#cw-hnfm-12", { color: "#17181A" }, 138.946);
+      tl.set("#cw-hnfm-13", { color: "#17181A" }, 139.466);
+      tl.set("#cw-hnfm-14", { color: "#17181A" }, 139.986);
+      tl.set("#cw-hnfm-15", { color: "#17181A" }, 140.306);
+      tl.set("#cw-hnfm-16", { color: "#17181A" }, 140.546);
+      tl.set("#cw-hnfm-17", { color: "#17181A" }, 140.866);
+      tl.set("#cw-hnfm-18", { color: "#17181A" }, 141.026);
+      tl.set("#cw-hnfm-19", { color: "#17181A" }, 141.266);
+      tl.set("#cw-hnfm-20", { color: "#17181A" }, 141.506);
+      tl.set("#cw-hnfm-21", { color: "#17181A" }, 141.586);
+      tl.set("#cw-hnfm-22", { color: "#17181A" }, 141.746);
+      tl.set("#cw-hnfm-23", { color: "#17181A" }, 142.146);
+      tl.set("#cw-hnfm-24", { color: "#17181A" }, 142.226);
+      tl.set("#cw-hnfm-25", { color: "#17181A" }, 142.426);
+      tl.set("#cw-hnfm-26", { color: "#17181A" }, 142.626);
+      tl.set("#cw-hnfm-27", { color: "#17181A" }, 143.106);
+      tl.set("#cw-hnfm-28", { color: "#17181A" }, 143.266);
+      tl.set("#cw-hnfm-29", { color: "#17181A" }, 143.426);
+      tl.set("#cw-app-0", { color: "#17181A" }, 145.159);
+      tl.set("#cw-app-1", { color: "#17181A" }, 145.234);
+      tl.set("#cw-app-2", { color: "#17181A" }, 145.794);
+      tl.set("#cw-app-3", { color: "#17181A" }, 146.03);
+      tl.set("#cw-app-4", { color: "#17181A" }, 146.278);
+      tl.set("#cw-app-5", { color: "#17181A" }, 146.678);
+      tl.set("#cw-app-6", { color: "#17181A" }, 146.838);
+      tl.set("#cw-app-7", { color: "#17181A" }, 147.158);
+      tl.set("#cw-app-8", { color: "#17181A" }, 147.558);
+      tl.set("#cw-app-9", { color: "#17181A" }, 147.638);
+      tl.set("#cw-app-10", { color: "#17181A" }, 148.118);
+      tl.set("#cw-app-11", { color: "#17181A" }, 148.278);
+      tl.set("#cw-app-12", { color: "#17181A" }, 148.438);
+      tl.set("#cw-app-13", { color: "#17181A" }, 148.518);
+      tl.set("#cw-app-14", { color: "#17181A" }, 149.158);
+      tl.set("#cw-app-15", { color: "#17181A" }, 149.318);
+      tl.set("#cw-app-16", { color: "#17181A" }, 149.478);
+      tl.set("#cw-app-17", { color: "#17181A" }, 150.038);
+      tl.set("#cw-app-18", { color: "#17181A" }, 150.278);
+      tl.set("#cw-app-19", { color: "#17181A" }, 150.438);
+      tl.set("#cw-close-0", { color: "#17181A" }, 152.584);
+      tl.set("#cw-close-1", { color: "#17181A" }, 152.984);
+      tl.set("#cw-close-2", { color: "#17181A" }, 153.224);
+      tl.set("#cw-close-3", { color: "#17181A" }, 153.384);
+      tl.set("#cw-close-4", { color: "#17181A" }, 153.464);
+      tl.set("#cw-close-5", { color: "#17181A" }, 153.704);
+      tl.set("#cw-close-6", { color: "#17181A" }, 153.864);
+      tl.set("#cw-close-7", { color: "#17181A" }, 154.024);
+      tl.set("#cw-close-8", { color: "#17181A" }, 154.184);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

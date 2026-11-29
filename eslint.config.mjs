@@ -2,6 +2,8 @@
 import withNuxt from './.nuxt/eslint.config.mjs'
 
 export default withNuxt(
+  // Video projects (HyperFrames sources, vendored three.js) are not site code.
+  { ignores: ['video/**'] },
   // Your custom configs here
   {
     languageOptions: {

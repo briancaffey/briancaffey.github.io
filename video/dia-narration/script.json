@@ -1,0 +1,22 @@
+{
+  "title": "How a cloned voice gets checked",
+  "lexicon": {"hn.fm": "H N F M"},
+  "lines": [
+    {"id": "open1", "text": "This is not my voice. It is Dia, a one point six billion parameter model, copying about ten seconds of me, one line at a time."},
+    {"id": "open2", "text": "Every line you hear went through the loop this video is about: voice it, clean it, cut it, listen back, and keep it only if it passes."},
+    {"id": "speed1", "text": "Speed first. Magpie reads a sentence in under a second, in dozens of voices, but it cannot copy anyone."},
+    {"id": "speed2", "text": "Dia can. It needs about eight seconds for six seconds of speech, and every take is a roll of the dice."},
+    {"id": "seeds", "text": "Here is one line, voiced twelve times. Ten takes land near seven seconds. Two run past twenty, with long silences and babble after the last word."},
+    {"id": "loop", "text": "So each take is cleaned with Studio Voice, trimmed, transcribed by Nemotron speech recognition, and scored by a language model. Below eight and a half, it is voiced again."},
+    {"id": "cut1", "text": "The cuts come from the waveform itself. Silence at the start goes, long pauses in the middle shrink, and the tail is cut short."},
+    {"id": "cut2", "text": "The recognizer hears each word about half a second late, and stretches it over the silence that follows. So it answers only one question: where does the last real word start?"},
+    {"id": "cut3", "text": "Any sound after that is not speech. It is a breath, a click, or a second of made up words, and it is spliced out."},
+    {"id": "words", "text": "Then what was meant is lined up with what was heard, word by word. Twenty and the digits two zero count as the same. A missing or invented word costs points."},
+    {"id": "lab1", "text": "Hard words get an experiment. Each spelling is voiced, and the recognizer reports what it heard."},
+    {"id": "lab2", "text": "Kubernetes works as written. The command line tool, written as it is spelled, comes back as nonsense, and only cube control gets close."},
+    {"id": "notes", "text": "Before voicing, a planning model writes a pronunciation list. While listening, I can leave a note on any line, typed or spoken, and it becomes a new spelling or a rewrite."},
+    {"id": "hnfm", "text": "hn.fm, my Hacker News radio, made the other choice: Magpie voices, fast and levelled. Here the two meet: its speed and clean up, with a cloned voice and every check."},
+    {"id": "app", "text": "In Inference Club, every piece shows its waveform with each cut drawn on it, what was heard, and its score."},
+    {"id": "close", "text": "Every word you just heard went through that loop."}
+  ]
+}

@@ -1,0 +1,68 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #sp-h { position: absolute; left: 120px; top: 104px; margin: 0; font: 400 72px/1 "Archivo Black", sans-serif; color: #17181A; }
+    #sp-k { position: absolute; left: 124px; top: 196px; font: 700 30px/1.3 "JetBrains Mono", monospace; color: #5C5A55; }
+    #sp-chart { position: absolute; left: 120px; top: 280px; width: 1680px; }
+    .sp-row { position: relative; height: 112px; }
+    .sp-name { position: absolute; left: 0; top: 18px; width: 380px; font: 700 34px/1.1 "Inter", sans-serif; color: #17181A; }
+    .sp-name small { display: block; margin-top: 6px; font: 400 28px/1.1 "Inter", sans-serif; color: #5C5A55; }
+    .sp-track { position: absolute; left: 400px; top: 22px; width: 1100px; height: 52px; }
+    .sp-audio { position: absolute; left: 0; top: 0; height: 52px; border: 2px dashed #8E8A82; border-radius: 4px; }
+    .sp-bar { position: absolute; left: 0; top: 8px; height: 36px; border-radius: 3px; background: #17181A; transform-origin: 0 50%; }
+    .sp-bar.sp-dia { background: #0E8C7F; }
+    .sp-val { position: absolute; top: 14px; font: 700 34px/1 "JetBrains Mono", monospace; color: #17181A; white-space: nowrap; }
+    #sp-legend { position: absolute; left: 520px; top: 760px; display: flex; gap: 40px; font: 400 28px/1 "Inter", sans-serif; color: #5C5A55; }
+    #sp-legend i { display: inline-block; width: 44px; height: 22px; margin-right: 12px; vertical-align: -3px; }
+    #sp-legend .sp-lw { background: #17181A; }
+    #sp-legend .sp-la { border: 2px dashed #8E8A82; }
+    #sp-note { position: absolute; left: 520px; top: 820px; width: 1200px; font: 400 28px/1.35 "Inter", sans-serif; color: #5C5A55; }
+    #sp-note b { color: #F2551D; font-weight: 700; }
+  </style>
+  <div id="root" data-composition-id="speed" data-width="1920" data-height="1080">
+    <h2 id="sp-h" class="clip" data-start="0" data-duration="60" data-track-index="1">Fast voices, or your voice</h2>
+    <div id="sp-k" class="clip" data-start="0" data-duration="60" data-track-index="2">median of 4 article lines · same cluster</div>
+    <div id="sp-chart" class="clip" data-start="0" data-duration="60" data-track-index="3"></div>
+    <div id="sp-legend" class="clip" data-start="0" data-duration="60" data-track-index="4"><span><i class="sp-lw"></i>time to make it</span><span><i class="sp-la"></i>length of the speech</span></div>
+    <div id="sp-note" class="clip" data-start="0" data-duration="60" data-track-index="5"></div>
+  </div>
+  <script>
+    (function () {
+      const D = window.DATA, S = window.S, e = D.engines;
+      const rows = [
+        { k: "magpie-mia", name: "Magpie · Mia", sub: "NVIDIA · 139 voices, 10 US English", word: "magpie" },
+        { k: "magpie-jason", name: "Magpie · Jason", sub: "same model, another voice", word: "magpie" },
+        { k: "kokoro", name: "Kokoro", sub: "82M · on a CPU", word: "dozens" },
+        { k: "dia-cloned", name: "Dia 1.6B", sub: "cloned from 10 s", word: "dia", line: 1, dia: true },
+      ];
+      const max = 12; // seconds across the track
+      const px = (s) => Math.min(1100, (s / max) * 1100);
+      const chart = document.getElementById("sp-chart");
+      chart.innerHTML = rows.map((r, i) => {
+        const v = e[r.k];
+        return `<div class="sp-row"><div class="sp-name" id="sp-n${i}">${r.name}<small>${r.sub}</small></div>
+          <div class="sp-track"><div class="sp-audio" id="sp-a${i}" style="width:${px(v.audio)}px"></div>
+          <div class="sp-bar${r.dia ? " sp-dia" : ""}" id="sp-b${i}" style="width:${px(v.t_tts)}px"></div>
+          <div class="sp-val" id="sp-v${i}" style="left:${Math.max(px(v.t_tts), px(v.audio)) + 22}px">${v.t_tts.toFixed(1)} s <span style="color:#5C5A55;font-weight:400">for ${v.audio.toFixed(1)} s</span></div></div></div>`;
+      }).join("");
+      const dr = e["dia-cloned"];
+      document.getElementById("sp-note").innerHTML =
+        `Dia makes speech at <b>${dr.rtf.toFixed(2)}×</b> real time; Magpie at ${e["magpie-mia"].rtf.toFixed(2)}×. ` +
+        `One of the four Dia lines ran on to ${Math.max(...dr.runs.map((x) => x.audio)).toFixed(1)} s of audio.`;
+
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#sp-h", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, 0.1);
+      tl.fromTo("#sp-k", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.4);
+      rows.forEach((r, i) => {
+        const at = S.at("speed", r.line || 0, r.word) + (i === 1 ? 0.35 : 0);
+        tl.fromTo(`#sp-n${i}`, { opacity: 0 }, { opacity: 1, duration: 0.35 }, at - 0.15);
+        tl.fromTo(`#sp-a${i}`, { opacity: 0 }, { opacity: 1, duration: 0.35 }, at);
+        tl.fromTo(`#sp-b${i}`, { scaleX: 0 }, { scaleX: 1, duration: r.dia ? 1.6 : 0.5, ease: r.dia ? "power1.inOut" : "power3.out" }, at + 0.1);
+        tl.fromTo(`#sp-v${i}`, { opacity: 0 }, { opacity: 1, duration: 0.3 }, at + (r.dia ? 1.6 : 0.5));
+      });
+      tl.fromTo("#sp-legend", { opacity: 0 }, { opacity: 1, duration: 0.4 }, S.at("speed", 0, "magpie") + 1);
+      tl.fromTo("#sp-note", { opacity: 0 }, { opacity: 1, duration: 0.5 }, S.at("speed", 1, "roll"));
+      window.__timelines["speed"] = tl;
+    })();
+  </script>
+</template>

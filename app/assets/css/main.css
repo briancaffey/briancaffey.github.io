@@ -218,8 +218,12 @@ td {
   border-color: var(--color);
 }
 
+/* A wide table scrolls inside the column instead of pushing the page sideways
+   on a phone (overflow on a display:table element does nothing). */
 .markdown table {
-  overflow-x: scroll;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .markdown th {
