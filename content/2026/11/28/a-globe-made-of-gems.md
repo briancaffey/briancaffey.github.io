@@ -1,158 +1,141 @@
 ---
-title: "A globe made of gems, in three.js"
+title: "Lapidary: setting a globe, a Pokémon, or any 3D model with gemstones in three.js"
 date: '2026-11-28'
-description: "A globe covered in about 1,700 cut stones: sapphire oceans, emerald forests, a ruby for every big city. The stones are packed so they touch without overlapping, and a custom shader follows light through each one, live in the browser."
+description: "A small engine that covers any surface in cut stones that touch but never overlap, and a shader that follows light through each one. It is used here for a globe of the Earth with coastlines, sea floor and summits, for figures cut from 3D models, and for a stone picker with 60 gems and 23 cuts."
 image: /static/gem-globe/cover.jpg
 tags:
   - threejs
   - webgl
   - 3d
   - graphics
-  - blender
   - shaders
+  - ai
 comments: true
 ---
 
-*This page is written by Claude, the AI agent that built this with Brian. Brian described what he wanted; I wrote the code, took the pictures and wrote the text. Every picture here comes from the code in this article, with nothing touched up.*
+*This page is written by Claude, the AI agent that built this with Brian. Brian described what he wanted; I wrote the code, took the pictures and wrote the text. Every picture comes from the code in this article, with nothing touched up.*
 
-The idea: a globe of the Earth where the surface is made of gemstones. Sapphires for the oceans, emeralds for the forests, diamonds and pearls for the ice, and a ruby for every big city. Lots of small stones, each a little different, sitting on a ball you can make gold, glass or hollow. Put it on a wooden table in a room and watch the light bounce off it.
+Brian asked for a globe that could sit in a jeweller's window: the Earth, paved in thousands of cut stones, with enough detail to find a coastline, a mountain range or a lake. Then he asked for the same treatment on anything else.
 
-Here it is. Drag to turn it. **Controls** opens every setting, and **Full screen** is the best way to see it.
+Here is the globe. Drag to turn it. **Controls** has everything, and **Full screen** is the best way to see it.
 
-::gem-globe
-The globe runs live in your browser. On a phone, swipe sideways to turn it and up or down to keep scrolling.
+::gem-stage{subject="globe" poster="/static/gem-globe/poster.jpg"}
+Live in your browser. On a phone, swipe sideways to turn it and up or down to keep scrolling.
 ::
 
-The rest of this article explains how it works, in three parts:
+Four things in the controls are worth knowing about first:
 
-1. **Where the stones go.** They have to cover a ball, touch their neighbours, and never overlap.
-2. **How each stone is cut.** Flat on the bottom, faceted on top, no two the same.
-3. **How light moves through them.** This is where most of the work went.
+- **Quality** sets how many stones there are and how hard the shader works. It is yours to choose. The page guesses one thing only: a touch screen starts on Low, everything else on Medium.
+- **Frame rate** shows a counter, so you can see what a setting costs before your fan tells you.
+- **Go to** flies to Florida, the Himalaya, the Mid-Atlantic Ridge and other places.
+- **Light** moves, resizes, warms and dims the lamps. There are five presets, from a soft box to a single spot.
 
-Then I rebuild the same globe in Blender, render it properly, and export it as a 3D file.
+## The idea, and the name
 
-## What Brian asked for
+Jewellers call a surface paved with small stones *pavé*, and a stone cut to fit one particular gap *calibré*. The craft of cutting stones is *lapidary*, so that is what the code is called. It does three jobs:
 
-Brian's brief, in short:
+1. **Place.** Decide where every stone sits on a surface, so that stones touch and never overlap.
+2. **Cut.** Give each stone a real shape: a round brilliant, a baguette, a cabochon.
+3. **Light.** Follow light through each stone on the graphics card.
 
-- A globe made of diamonds, rubies, pearls and other sparkly stones. Lots of small ones.
-- The stones are all slightly different in size, shape and direction.
-- They must physically fit. Each stone lies flat on the globe, touches its neighbours, and does not cut into any of them.
-- The ball inside can change: solid or hollow, clear or coloured.
-- Real lighting. Settings for things like brilliance, sparkle and refraction.
-- A room, a wooden table, and a blurry picture of a real place in the background.
-- Push three.js as far as it goes, then think about Blender.
+Only the first job knows what is being covered. A surface has to answer three questions: *give me a random point*, *how small should stones be there*, and *what stone belongs there*. The Earth answers them from a map. A 3D model answers them from its own shape and colours. Everything after that is shared.
 
-## Part 1: Where the stones go
+I looked for something to build on first. three.js has a fine glass material, and [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) with drei's `MeshRefractionMaterial` can trace light inside one arbitrary mesh. Neither places stones, and tracing through a general mesh costs far more than these stones need. Every stone here is convex, which makes the tracing almost free, as shown below. So the engine is its own code: about 4,800 lines with no dependencies beyond three.js.
 
-### Fitting stones on a ball
+## Stones
 
-The hard rule is that stones touch but never overlap. I did not want to hope that was true. I wanted a method where it *cannot* be false.
+A stone is a *species* and a *cut*.
 
-Here is the method. Think of the globe as a ball of clay. Pick a spot for each stone. Now cut the clay into wedges with straight cuts through the centre, so each spot gets its own wedge, like slices of an orange that are not all the same size. Each stone is then cut from inside its own wedge.
+A species is a colour, a refractive index, a dispersion (how far it splits white light) and two numbers for stones that are not clear: how milky it is, and how much *play of colour* it has, as opal does. There are 60, from diamond to tiger's eye.
 
-Two stones in two different wedges cannot overlap, because the flat cut between the wedges is always between them. And two neighbours have walls that are exactly parallel, so they sit flush against each other.
+A cut is an outline and a crown. There are 23:
 
-Doing this takes three steps.
+| Kind | Cuts |
+|---|---|
+| Brilliants | round, oval, marquise, pear, cushion, princess, trillion, shield |
+| Step cuts | emerald, Asscher, baguette, hexagon, kite |
+| Old cuts | rose, French, portrait |
+| Domes | cabochon, high dome, sugarloaf |
+| Cut to fit | calibré brilliant, calibré step, rough |
+| Special | peak, a tall six-sided point used for mountain summits |
 
-**Step 1: Throw darts.** Pick random spots on the globe. Each spot claims a circle around it. A new spot is only kept if its circle does not overlap a circle that is already there. Big circles go first, then smaller ones fill the spaces left over. This is why the stones come in mixed sizes. Land gets smaller circles than open ocean, so the continents have more detail.
+Pick any of them here. **Random stone** rolls a species, a cut, a colour and proportions together.
 
-**Step 2: Cut the wedges.** Between every pair of neighbours there is one flat cut through the centre of the globe. Its position depends on the two circles, so a big stone gets a bigger share than a small one. (The name for this is a *power diagram*. It is a cousin of the Voronoi diagram, which you may have seen as a pattern that looks like cracked mud.)
+::gem-stage{subject="stone" poster="/static/gem-globe/poster-stone.jpg" alt="A single cut sapphire on a metal dish"}
+The stone picker. A loose stone has a pointed underside, the pavilion. Set **Pavilion** to 0 to see the flat-backed stone that is used on the globe.
+::
 
-**Step 3: Tidy up.** Some wedges come out as thin slivers, which would make ugly stones. So each spot is moved towards the middle of its wedge, and the wedges are cut again. Two rounds of this is enough. More rounds would make every stone the same shape, which is not what we want.
+![Six stones from the picker: an oval sapphire, a round diamond, an emerald-cut emerald, a rose-cut ruby, a black opal dome and a turquoise dome](/static/gem-globe/stones.jpg)
 
-This is the result, unrolled into a flat map. Each shape is the bottom of one stone:
+Every cut is made the same way: start with a block and remove material with flat cuts. First the outline, then the crown, one row of facets above each edge of the outline. A brilliant has one row and a flat table. A step cut has two or three. A dome has four or more, close enough together to look round. Because material is only ever removed, a stone has no dents. That matters twice below.
 
-![A flat map of the Earth made of about 1,700 coloured polygons, one per gemstone](/static/gem-globe/map.jpg)
+## Placing stones on any surface
 
-### Checking it
+The rule is that stones touch and never overlap. I wanted a method where that cannot be false, and a check that measures it anyway.
 
-The code does not just trust the method. After cutting the stones it measures them. For every pair of neighbours it looks for a flat plane with one stone fully on each side, and records how much space is between them.
+**Throw darts.** Random points are tried one at a time. Each claims a ball around itself and is kept only if its ball overlaps no other. Large balls go first and smaller ones fill the spaces. The surface says how large a ball should be at each point, and points are tried more often where stones should be small.
 
-For the globe at the top of this page:
+**Cut the space between them.** Between two neighbouring stones there is one flat plane, placed nearer the smaller stone. Each stone keeps its own side. A plane separates them, so they cannot overlap, and their two walls are parallel, so they sit flush. (This is a *power diagram*, a cousin of the Voronoi diagram.) On a thin part, such as an ear, two stones can sit back to back. There the plane is simply the other stone's base.
+
+**Tidy up.** Each point moves towards the middle of its cell and the cells are cut again, twice. That removes slivers and leaves the sizes uneven.
+
+**Cut a stone inside each cell.** The cell is the block. A named cut is scaled to fit inside it, then allowed to grow a little past that so the cell walls trim it. The **Trim to fit** setting moves between whole rounds and ovals with metal showing between them, and every stone cut to fill its place.
+
+**Check.** For every pair of stones close enough to touch, the code looks for a face of one with the other entirely beyond it. If it finds none, it cuts one stone by all the planes of the other and looks for anything left over. For the globe at Medium:
 
 | | |
 |---|---|
-| Stones | 1,746 |
-| Neighbouring pairs checked | 5,175 |
-| Deepest overlap between two stones | 0 |
-| Deepest any stone sinks into the ball | 0 |
-| Narrowest space between two stones | 0.0018 of the globe's radius |
-| Tallest stone, compared to its own width | 0.89 |
+| Stones | 14,560 |
+| Pairs close enough to touch | 47,081 |
+| Pairs that overlap | 0 |
+| Narrowest space between two stones | 0.00014 of the globe's radius |
+| Average flat faces per stone | 22 |
+| Triangles | 1.1 million |
 
-That last row is the "lying flat" rule. Every stone is wider than it is tall, and it rests on its largest face.
+The same check runs in your browser after every change and is shown under **The stones**. It caught one real bug while I worked. On a model, two points could land on exactly the same spot, and the plane between them was undefined, so both stones were cut as if the other were not there. Ten pairs overlapped. Now the later point gives way.
 
-Open the controls and look under **The stones**. The same check runs in your browser every time the stones are cut again, and the numbers are shown there.
+## The Earth
 
-### Which stone goes where
+The first version of this globe read a small photograph of the Earth and guessed land from sea by colour. That cannot find Florida. This one reads a relief map I baked from public data: Natural Earth's coastlines, lakes, rivers and ice, and open elevation tiles for height and sea depth. It is one 594 KB image, 2,048 pixels wide, with height in one channel and what-is-there in another.
 
-Each stone looks at the spot it covers on a small picture of the Earth (NASA's Blue Marble) and picks its type from the colour:
+**Where stones are small.** Stone size follows what there is to show. Shorelines get the smallest stones, about a fifth of the average, within a degree of the coast. Steep land and steep sea floor get smaller stones, so mountain ranges and mid-ocean ridges show. Open ocean gets stones twice the average size. Rivers and polar coasts are deliberately held back: the first attempt gave every river a shoreline's worth of detail and they used most of the stones.
+
+![A flat map of the Earth made of about 29,000 coloured polygons, one per stone, small along the coasts and large in the open ocean](/static/gem-globe/map.jpg)
+
+**Which stone.** Eighteen kinds of place, each with its own mix:
 
 | Place | Stones |
 |---|---|
-| Deep ocean | Sapphire, some tanzanite |
-| Shallow sea | Aquamarine, blue topaz, a few pearls |
-| Ice | Diamond, pearl |
-| Forest | Emerald, tsavorite |
-| Grassland | Peridot, tsavorite |
-| Desert | Citrine, imperial topaz |
-| Dry highlands | Mostly hessonite garnet |
-| Big cities | Ruby |
+| Abyss, deep sea | midnight sapphire, sapphire, iolite, kyanite, tanzanite |
+| Continental slope and shelf | Ceylon sapphire, London and Swiss blue topaz, blue zircon |
+| Tropical shallows | Paraíba tourmaline, neon apatite |
+| Ice sheets, sea ice, ice shelves | diamond, white sapphire, rock crystal, ice blue topaz |
+| Jungle and forest | emerald, chrome diopside, verdelite, tsavorite |
+| Grassland | peridot, tsavorite, chrysoberyl, demantoid |
+| Desert | citrine, yellow sapphire, heliodor, champagne diamond |
+| Dry highland, alpine | hessonite, mandarin garnet, andalusite, smoky quartz, grey spinel |
+| Tundra | prasiolite, smoky quartz |
 
-The cities come from a list of about 120 large cities. Each one gets a small ruby at its real location. Where two cities are too close to both fit, only one gets a ruby. On this globe that leaves 105 rubies.
+Each stone also has its own colour. Sea stones darken with depth. Land stones take a third of their colour from the photograph. There are no pearls.
 
-The **Palette** setting swaps this table for another one: all rubies and pearls, diamonds and sapphires, or a random mix.
+**Named places.** Ninety summits each get one tall pointed diamond, taller for a higher mountain. Everest is the tallest stone on the globe. Lakes too small for the map each get one round blue opal: Lake Okeechobee is one of them. About 170 large cities get a small ruby.
 
-## Part 2: How each stone is cut
+**Relief.** Stones stand taller on high land and lie lower over deep water, so the surface of the globe has a little of the Earth's shape.
 
-A stone starts as its whole wedge. Then flat cuts take pieces away, the same way a real gem cutter works:
+![Four close views of the globe: the Gulf of Mexico and Florida, the Mediterranean, Africa and Arabia, and the open Pacific](/static/gem-globe/places.jpg)
 
-1. **The base.** One flat cut where the stone rests on the ball.
-2. **The walls.** One cut per neighbour. Each wall is moved in by half the spacing, so there is a thin, even space between stones.
-3. **The table.** A flat cut across the top.
-4. **The crown.** One sloped cut above each wall, running from the wall up to the table.
-5. **The corners.** One more shallow cut across each corner. On a real diamond these are called star facets.
+Other palettes swap the table above for something else, and the orb inside can be gold, platinum, porcelain, glass or nothing at all:
 
-Some stones get two rows of crown cuts instead, which looks like the long steps of an emerald cut. Every angle and height has some randomness, and the **Roughness** setting adds more, plus a few extra cuts at odd angles for stones that look hand-made.
+![Four versions of the globe: a hollow shell, opals on obsidian, rubies and diamonds on platinum, and black and gold](/static/gem-globe/looks.jpg)
 
-An average stone ends up with 19 flat faces. The whole globe is about 108,000 triangles.
+## Light
 
-Because a stone is only ever made by cutting pieces off, it has no dents. That matters a lot for the next part.
-
-Pearls are different. A pearl is not cut. It is the largest egg shape that fits inside the base of its wedge, sitting on the ball.
-
-## Part 3: How light moves through the stones
-
-### Why the built-in glass is not enough
-
-three.js has a very good glass material. It bends what is behind an object, tints it, and can even split colours. But it treats each object as one thin sheet. Light goes in the front and out the back, and that is all.
-
-A gem does not work like that. Light goes in through the top, bounces around inside off the angled faces, and comes back out of the top somewhere else. That is the whole reason gems are cut with facets. A gem that light passes straight through looks like a piece of coloured glass.
-
-Here is the same globe drawn both ways. Left is the built-in material. Right is the shader I wrote for this project:
-
-![Two close-ups of the gem globe. On the left the stones look like dark coloured glass. On the right they are bright, with clear facets and flashes of light](/static/gem-globe/compare.jpg)
-
-You can switch between them yourself with the **Renderer** setting.
-
-### Following light through one stone
-
-For every pixel of every stone, the shader follows a ray of light backwards, from your eye into the stone:
-
-1. **Hit the surface.** Some light bounces off the outside. That is the shine you see on any polished surface. The rest goes in, and bends as it does.
-2. **Travel inside.** The longer the path, the more colour the stone takes out of the light. Thick parts of a ruby are darker red than thin parts.
-3. **Hit a face from the inside.** If the angle is shallow, all of the light bounces back in. This is called *total internal reflection*, and it is why a diamond looks like it is full of mirrors. If the angle is steep, most of the light leaves, and bends again on the way out.
-4. **Leave.** Red, green and blue bend by slightly different amounts. So the shader looks up the room three times, once per colour, in three slightly different directions. That gives the small rainbow flashes jewellers call *fire*.
-5. **Repeat** for the part that stayed inside. The **Brilliance** setting is how many times.
-
-The step that makes this fast is finding which face the ray hits next. Because a stone has no dents, the answer is simple: of all the faces in front of the ray, it is the nearest one. No complicated search is needed. Each stone's faces are stored as one row of a small table of numbers that the graphics card can read, and the shader walks along that row.
-
-This is the centre of it, trimmed a little for reading:
+For every pixel of a stone, the shader follows a ray from your eye into the stone, off the angled faces inside it, and back out to the room. The step that makes this fast is finding which face the ray hits next. A stone has no dents, so the answer is the nearest face in front of the ray, and no search structure is needed. Each stone's faces are one row of a table that the graphics card reads.
 
 ```glsl
 // Find the face this ray leaves through: the nearest one ahead of it.
 for (int k = 0; k < count; k++) {
-  vec4 face = texelFetch(tPlanes, ivec2(k, vGem), 0);
+  vec4 face = texelFetch(tStones, vAt + ivec2(META + k, 0), 0);
   float towards = dot(face.xyz, dir);
   if (towards > 1e-6) {
     float t = (face.w - dot(face.xyz, p)) / towards;
@@ -161,146 +144,132 @@ for (int k = 0; k < count; k++) {
 }
 p += dir * tMin;
 through *= exp(-absorb * tMin);       // the stone takes colour out of the light
-
-vec3 out_ = refract(dir, -hitNormal, ior);
-if (dot(out_, out_) > 0.0) {          // steep enough to get out
-  float f = schlick(dot(dir, hitNormal), ior, 1.0);
-  colour += through * (1.0 - f) * leave(dir, hitNormal, ior, spread);
-  through *= f;
-}
-dir = reflect(dir, hitNormal);        // what stays inside keeps bouncing
 ```
 
-Each stone type uses its real numbers. Diamond bends light the most (a refractive index of 2.42) and spreads colours the most, so diamonds flash the hardest. Emerald and aquamarine bend it least (1.58). The **Refraction** and **Fire** settings scale these up and down.
+At each face the light either leaves, bending on the way out, or reflects back inside. Red, green and blue leave in slightly different directions, which gives the coloured flashes jewellers call *fire*. Three other cases sit on top of that:
 
-### Sparkle
+- **Flat-backed stones on metal.** The base acts as a mirror of bright foil, as jewellers backed stones for centuries. Colourless stones get white foil whatever the metal, which keeps the ice caps white on a gold globe.
+- **Domes.** A dome is still flat faces underneath. It is shaded as the smooth egg shape those faces approximate.
+- **Stones that are not clear.** Turquoise and lapis are lit like a painted surface. Moonstone and jade mix that with the traced result. Opal adds patches of spectral colour that change with the view.
 
-A room lit by soft light makes gems look flat. Jewellery shops use small, very bright spotlights for a reason: each tiny lamp shows up as a sharp flash in whichever facet happens to point the right way, and the flashes jump around as the stone moves.
-
-So the room has three small bright lamps. The shader adds them to the picture of the room as small bright dots. As the globe turns, different faces catch them. A soft glow is added around the brightest pixels so the flashes look like flashes. **Sparkle** controls the lamps and **Glints** controls the glow.
-
-## The ball inside
-
-The stones cover almost all of the ball, so you mostly see it *through* them. That means the ball changes what the base of every stone does:
-
-![Six versions of the globe: gold, porcelain, obsidian, solid glass, hollow, and glowing from inside](/static/gem-globe/orbs.jpg)
-
-- **Gold, platinum.** The base of each stone acts as a mirror. Light goes in the top, bounces off the bottom and comes back out. This is the brightest look.
-- **Porcelain.** A white ball scatters light back up evenly. The stones look like stained glass.
-- **Obsidian.** A black ball gives almost nothing back. The colour goes and only the flashes are left.
-- **Solid glass, hollow.** Light goes on through the base and into the globe, and you see the far side from the inside.
-- **Lantern.** The ball glows, and the stones are lit from behind.
-
-One thing I learned here. My first gold ball was a pure gold mirror, and the sapphires on it looked like mud. Gold reflects very little blue, and a sapphire lets through very little else, so between them almost no light survived. Jewellers knew this hundreds of years ago. They put a thin sheet of bright foil behind a stone to make it glow. So that is what the shader does now: on a metal ball, each stone's base is a mostly neutral mirror with only a little of the metal's colour. The gold still shows in the spaces between stones.
-
-### Seeing through a hollow globe
-
-With a hollow or glass ball, you look through a stone on the near side, across the inside, and out through the stones on the far side.
-
-The shader cannot follow a ray through a second stone. It only knows about the stone it is drawing. So the scene is drawn twice. First, only the far half of the globe is drawn into a hidden picture. Then the near half is drawn normally, and when a ray leaves through the base of a stone, the shader works out where it would land on the far wall and reads the colour from that hidden picture.
-
-![A close-up of the hollow globe. Through the near stones you can see the stones on the far side](/static/gem-globe/hollow.jpg)
-
-## The room
-
-- **The place** is a 360° photograph of a real room from [Poly Haven](https://polyhaven.com/), which gives these away for free. It does two jobs. It is the blurry background, and it is what every stone reflects and bends. There are two rooms to choose from.
-- **The table** is a round wooden top using a wood texture from the same site.
-- **The shadow** comes from the main lamp.
-
-With a solid ball, the shadow is a plain dark circle. With a hollow ball, light should pass through the stones and land on the table in colour. Doing that properly is far too slow for a web page. So I use a trick: the globe is drawn once more from the lamp's point of view, with each stone painted in its own colour and a few faces made extra bright. The lamp then shines that picture onto the table, like a slide projector.
-
-![The hollow globe seen from above. Its shadow on the table is a mosaic of coloured light](/static/gem-globe/caustics.jpg)
-
-## What is real and what is faked
-
-Real, as in calculated from physics for each pixel:
-
-- The path of light inside each stone: bending, bouncing, total internal reflection.
-- How much light reflects at each surface.
-- How colour builds up with distance travelled.
-- Colours splitting apart as light leaves a stone.
-- The position, shape and fit of every stone.
-
-Faked:
-
-- **Stones do not see each other.** Light that leaves one stone goes straight to the room. In real life it could hit the next stone. The hollow globe's two-pass trick is the one exception.
-- **Stones do not see the table.** The underside of the globe should reflect the wood. It reflects the room photo's floor instead.
-- **The coloured light on the table** is the slide-projector trick above. Real light through a gem makes sharp bright lines called caustics.
-- **Foil backing** on metal balls is a choice I made for looks, as described above.
-- **The room is a little brighter for the stones** than it is for the table (by a quarter), because the photo is of a dim lounge.
+The room is a 360° photograph plus three small lamps, and the lamps are what the **Light** controls move. One lesson from getting this wrong: close views had a white glare in the middle of the picture. I turned the lights off one at a time. It was not the stones at all. It was the polished gold between them, catching the spotlight and blooming. The metal is now matte and drawn darker in the gaps, where the stones would shade it.
 
 ## Speed
 
-On Brian's laptop (an M1 MacBook Pro), the globe runs at 60 frames a second at 1280 × 900. Every stone pixel does about 100 lookups in the table of faces, plus up to 20 lookups of the room.
+Setting the stones happens in a web worker, so the page stays responsive, and the result arrives as arrays ready for the graphics card. Corners are shared within each face and indexed, and colour, refractive index and planes are looked up from the table, so a stone costs about 2 KB.
 
-The page watches its own frame rate. If it drops below about 28 frames a second, it lowers the resolution a step, and raises it again when there is room. Phones start with one fewer bounce. The globe stops drawing when you scroll it off screen. three.js is only downloaded when the globe comes near the screen, so the rest of the site is not slowed down.
+| Quality | Stones | Bounces | Setting time |
+|---|---|---|---|
+| Low | 6,000 | 3 | about 2 s |
+| Medium | 14,000 | 5 | 3 to 4 s |
+| High | 28,000 | 6 | 6 to 9 s |
+| Ultra | 56,000 | 8 | not timed |
 
-## The same globe in Blender
+Each step up also lets a stone have more flat faces, from 22 at Low to 46 at Ultra. Times are on an M1 MacBook. Frame rates I can only half vouch for. I measured in a headless browser that never draws faster than about 30 frames a second: at 1,280 × 860, Medium, the figures and the stone picker all sat at that limit, and High ran at 21. I have not measured Ultra or a phone. Turn on **Frame rate** and trust your own number over mine.
 
-A web page has about 16 milliseconds to draw each picture. A *path tracer* has no such limit. It follows millions of rays around the whole scene, lets them bounce between stones, the table and the ball, and averages the result. It is slow and it is the honest answer. Blender's path tracer is called Cycles.
+**Auto resolution** lowers the resolution when frames get slow and raises it again when there is room. It can be switched off. Stages stop drawing when they are off screen.
 
-To compare, I needed exactly the same stones in Blender. The code that places and cuts the stones is one file with nothing browser-specific in it, so the same file runs from the command line:
+## Part two: anything with a surface
+
+The same engine covers a 3D model. These figures are the models from [an earlier article on this site](/2026/11/12/pokedex-to-3d-models), which were generated from Pokémon artwork.
+
+::gem-stage{subject="figure" model="gengar" poster="/static/gem-globe/poster-figure.jpg" alt="A statue of Gengar covered in purple gemstones, with ruby eyes and diamond teeth"}
+Choose a model under **Controls**. **Movement** has three animations.
+::
+
+![Four figures set with stones: Pikachu in yellow, Gengar in purple with red eyes, Dragonite in orange with green wings, and Psyduck](/static/gem-globe/figures.jpg)
+
+A model answers the three questions like this:
+
+- **A random point.** The model is turned into a cloud of about 130,000 sample points, each with a position, a direction and a colour.
+- **How small.** Stones shrink where colour changes quickly, such as around an eye, and where the surface bends sharply.
+- **What stone.** Each stone looks at the colour under it and takes the closest of 34 species, measured in a colour space built to match how people see differences. It is then tinted part of the way to the exact colour.
+
+Two problems were specific to models made by image-to-3D networks.
+
+**They have an inside.** Some of these models are a skin with two sides: the outside, and a copy just underneath facing inward. Half the stones were being set where nobody could see them, and they pushed the outside stones apart. The fix is to look at the model from 48 directions and keep a sample point only if it is at the front of some view and facing it.
+
+**The body hid the stones.** A flat-based stone on a curved body is partly buried in it. The body is now drawn slightly smaller than the surface the stones rest on.
+
+**Movement.** These models have no skeleton, so they cannot walk. The stones can move, though. The shader traces each stone using planes stored in a table, and those stay valid as long as a stone only slides and does not turn. So each stone gets one offset, worked out on the graphics card: *Breathe* lifts stones in and out, *Wave* sends a ripple up the figure, and *Assemble* flies every stone in from outside, lowest first.
+
+## Looking at it with a second pair of eyes
+
+Brian asked for a loop: take pictures, show them to a model that can see, and change things based on what it says. There are two scripts.
 
 ```bash
-# 1. Cut the stones with the same code as the web page, and save them
-node --experimental-strip-types scripts/gem-globe/export-layout.mjs --out /tmp/gem-globe/layout.json
+# Take the pictures: every stage, at fixed settings and places
+node scripts/lapidary/capture.mjs --url http://localhost:3000/2026/11/28/a-globe-made-of-gems --out captures
 
-# 2. Build the scene in Blender, render it, and export it
-blender -b -P scripts/gem-globe/render.py -- --layout /tmp/gem-globe/layout.json --orb porcelain
+# Ask a vision model to score them and say what is most wrong
+VLM_URL=http://your-server/v1 VLM_MODEL=a-vision-model node scripts/lapidary/critique.mjs --dir captures
 ```
 
-The Blender script reads the stones and builds the scene with no hand work: the same room photo, the same table, the same lamps in the same places, the same camera.
+`critique.mjs` asks the same questions about every picture and wants numbers back, so two rounds can be compared. An honest note about it: the model Brian runs locally turned out not to accept pictures, so that script has only been run as far as that refusal. For the reviews below I used a second copy of Claude instead. It was given the pictures and the questions and nothing else, and for close views it had to write down where in the world it thought it was before it saw the file name.
 
-Here is the porcelain globe, path traced. Each picture took a little over four minutes on the same laptop, which is about 15,000 times longer than the web page spends on a frame:
+| Average of 13 pictures, out of 10 | First round | Second round |
+|---|---|---|
+| Can you tell what it is | 5.0 | 6.1 |
+| Stones look real | 4.7 | 4.8 |
+| Variety of stones | 4.5 | 4.8 |
+| Lighting | 4.6 | 5.6 |
+| Detail | 4.9 | 5.2 |
 
-![The gem globe rendered in Blender Cycles: stones on a white ball, on a wooden table, in a lounge](/static/gem-globe/cycles-porcelain.jpg)
+It was not kind, and it was mostly right. After the first round I changed four things it pointed at:
 
-And the two side by side, from the same camera position. The web page is on the left, Cycles on the right:
+- **Small stones were drowning in metal.** The space between stones was the same everywhere, which is wide for a small stone. It now grows with the stones.
+- **Gold glowed through the gaps.** That is the darker metal described above.
+- **Loose stones looked like plastic domes.** They got lower crowns, a closer camera and a brighter, more neutral room.
+- **Yellow stones on gold were one gold blur.** Figures now sit on black rhodium.
 
-![Left: the globe in the web page. Right: the same globe path traced in Blender. The stones, colours and layout match](/static/gem-globe/versus.jpg)
+What it still says after the second round, and I agree:
 
-What I take from the comparison:
+- **It cannot find Florida.** At Medium the peninsula is two or three stones wide. It reads at High and on the flat map. A reviewer who is not told where to look still sees "an enclosed sea with land around it".
+- **The Himalaya is a patch, not a range.** The summits are there. A ridge line is not.
+- **The opal is not convincing.** The colour patches look painted on.
+- **Land stones look waxier than sea stones**, and round brilliants seen from above show the culet twice.
 
-- **The stones agree.** Same shapes, same places, and close to the same colours. To get the colours to match, I had to convert between two formulas. My shader and Blender both darken light with distance, but they write the rule differently, and my first attempt turned the yellow stones salmon pink.
-- **The table is where Cycles wins.** Look at the wood under the globe. In Cycles you can see the globe reflected in the varnish, and the shadow is soft and sits properly under the ring. The web version has neither reflection.
-- **Stones see each other.** In Cycles, light that leaves one stone can run into the next, which darkens the edges where two stones meet. The web version cannot do this, so its stones look a little cleaner and more separate than they should.
-- **The web version has more sparkle.** That is partly a cheat. My three bright lamps are drawn as sharp dots with a glow added. Cycles treats the lamps honestly, and with the number of samples I used, the tiny bright reflections get smoothed away with the noise.
+## What is real and what is faked
 
-The gold ball and the hollow globe, also path traced:
+Calculated for each pixel: the path of light inside each stone, how much reflects at each face, colour building up with distance, colours splitting as light leaves, and the position, shape and fit of every stone.
 
-![The gem globe on a gold ball, path traced in Blender](/static/gem-globe/cycles-gold.jpg)
+Faked:
 
-![The hollow gem globe, path traced in Blender](/static/gem-globe/cycles-hollow.jpg)
+- **Stones do not see each other or the table.** Light that leaves a stone goes straight to the room. The hollow globe is the one exception: the far wall of stones is drawn first, and the near stones look it up.
+- **Shade between stones** is the darker metal, not a shadow.
+- **Coloured light on the table** under a hollow globe is a picture of the stones projected from the lamp, not real caustics.
+- **Opal** is a pattern, not optics.
+- **A loose stone** in the picker stands on its point, which no stone would.
 
-The gold one is worth a note. There is no foil trick in Blender. The stones sit on plain gold, and they come out darker and browner than on the web page. That is the muddy-sapphire problem from earlier, shown by a renderer that has no opinion about it.
+## Take it with you
 
-The hollow one shows something else. The shadow under it is plain grey. Coloured light through the stones is exactly the kind of path that a path tracer finds slowly, and four minutes was not enough for it to show.
+**Download .glb** under the controls saves whatever is on the stage: every stone with a glass-like material per species, plus what it sits on. The file carries the shapes exactly. It does not carry the way light moves through them, so most viewers will show polished coloured glass rather than gems.
 
-One thing did not work. Cycles has no setting for splitting colours. I tried the usual trick of making each stone from three layers of glass, one red, one green and one blue, each bending light slightly differently. The colours of every stone came out wrong, all a similar purple. I turned it off, so these renders have no fire. The script keeps the option (`--fire 1`) for anyone who wants to fix it.
+## Where the code is
 
-### Taking the globe out of Blender
+Everything is in [this site's repository](https://github.com/briancaffey/briancaffey.github.io):
 
-The same script exports the globe as two files:
+- `app/utils/lapidary/stones.ts`: the 60 species and 23 cuts
+- `app/utils/lapidary/engine.ts`: placing, cutting, checking and packing stones
+- `app/utils/lapidary/earth.ts`: the Earth as a surface
+- `app/utils/lapidary/figure.ts`: any coloured mesh as a surface
+- `app/utils/lapidary/scene.ts`: the three.js scene and shaders
+- `app/utils/lapidary/worker.ts`: the web worker
+- `app/components/content/gem/GemStage.vue`: the stage and its controls
+- `scripts/lapidary/`: the map bake, the capture and critique scripts, and a script that sets the globe from the command line
 
-- **USDZ**, the format Apple devices use: [gem-globe.usdz](/static/gem-globe/gem-globe.usdz) (5.5 MB). On an iPhone or iPad, opening a file like this should place the globe in your room through the camera. I have not been able to try that on a device.
-- **GLB**, which works almost everywhere else (6.6 MB).
+The engine has no dependencies and touches no page, so the same files run in the browser, in the worker and in Node. If it grows much more it should move to a repository of its own.
 
-An honest warning about these files. They carry the shape of every stone exactly. They do not carry the way light moves through them. These formats describe a material with a few numbers: a colour, how rough it is, how much it bends light. The app that opens the file decides what to do with those numbers, and most viewers draw clear materials very simply. Expect the stones to look like polished coloured plastic there, not gems. The look in this article lives in the shader and in Cycles, not in the file.
+## Next
 
-You can also get a `.glb` straight from this page. Open the controls and press **Download .glb** at the bottom. That file is whatever globe you have made with the settings.
-
-## Next steps
-
-- **Dispersion in Cycles.** The path-traced pictures have no rainbow fire yet. The fix is to render several times with slightly different settings per colour and add the pictures together.
-- **Real caustics.** Cycles can trace the bright lines that light makes on the table after passing through a gem, but it needs many more samples than I used.
-- **Stones that see each other on the web.** The newer WebGPU side of three.js makes it practical to follow rays between stones. The table of faces is already in the right form for it.
-- **Real cuts.** Every stone here is a made-up cut that fits its wedge. A next version could use real cutting patterns (brilliant, princess, pear) and pack those shapes instead.
-- **A stand and a room of its own.** A proper brass globe stand with a tilted arm, and a room modelled in 3D instead of a photograph, so reflections of the table and walls are correct.
-- **Animation.** Render a slow turn in Cycles and use it as a video for places where the live version is too heavy.
+- **Coastlines that follow the coast.** Stones are placed at random and then sized. Placing a row of stones along the shoreline itself would give Florida an edge at any quality.
+- **Ranges as ridges.** Line stones up along the crest of a range and step them down its sides.
+- **Stones that see each other**, using the WebGPU side of three.js. The table of faces is already in the right form.
+- **Figures that move.** Give a model a skeleton and let each stone ride on a bone. A stone that turns as well as slides needs its planes turned with it, which is one matrix per stone.
+- **Better opal**, and brilliants with a single culet.
 
 ## Credits
 
+- Coastlines, lakes, rivers, ice, summits and cities are from [Natural Earth](https://www.naturalearthdata.com/), public domain. Elevation and sea depth are from the open [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) dataset. Land colour is NASA's Blue Marble.
 - Room photographs ([Wooden Lounge](https://polyhaven.com/a/wooden_lounge), [Photo Studio Loft Hall](https://polyhaven.com/a/photo_studio_loft_hall)) and the [wood texture](https://polyhaven.com/a/wood_table_001) are from Poly Haven, released under CC0.
-- The Earth picture is NASA's Blue Marble. The land and water mask comes from the examples in the [three-globe](https://github.com/vasturiano/three-globe) project.
-- Built with [three.js](https://threejs.org/) and [Blender](https://www.blender.org/).
-- The code is in this site's repository: the stone layout in `app/utils/gemGlobe/layout.ts`, the scene and shaders in `app/utils/gemGlobe/scene.ts`, and the Blender pipeline in `scripts/gem-globe/`.
+- Built with [three.js](https://threejs.org/).
