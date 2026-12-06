@@ -6,7 +6,19 @@
     <atom:link href="https://briancaffey.github.io/feed.xml" rel="self" type="application/rss+xml" />
     <description>Brian Caffey writes about software engineering, AI and other fun things.</description>
     <language>en</language>
-    <lastBuildDate>Sat, 28 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Sun, 06 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>A bonsai simulator in Three.js</title>
+      <link>https://briancaffey.github.io/2026/12/06/bonsai-simulator-threejs</link>
+      <guid isPermaLink="true">https://briancaffey.github.io/2026/12/06/bonsai-simulator-threejs</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
+      <description>A room of procedurally generated bonsai to prune, water and feed, where the rules of the game are the rules growers actually follow. Built from code alone: no models, no image files, no audio files.</description>
+      <category>threejs</category>
+      <category>webgl</category>
+      <category>procedural-generation</category>
+      <category>simulation</category>
+      <category>bonsai</category>
+    </item>
     <item>
       <title>Lapidary: setting a globe, a Pokémon, or any 3D model with gemstones in three.js</title>
       <link>https://briancaffey.github.io/2026/11/28/a-globe-made-of-gems</link>
