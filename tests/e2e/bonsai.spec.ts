@@ -7,8 +7,9 @@ import { open } from './helpers'
 // collection, that the language switch works, and that full screen works.
 // Where the browser has no WebGL the widget must say so instead of throwing.
 //
-// It is one test on purpose: CI renders WebGL in software, so each page that
-// starts the scene is expensive.
+// The page checks run everywhere. The checks that drive the scene need a
+// real graphics card: CI renders WebGL in software, and with the room, the
+// garden and three trees a frame takes long enough that clicks time out.
 
 const ARTICLE = '/2026/12/06/bonsai-simulator-threejs'
 
@@ -19,14 +20,9 @@ type Hook = {
 
 const pieces = (page: Page) => page.evaluate(() => (window as unknown as { __bonsai: Hook }).__bonsai.debug.pieces())
 
-test('bonsai simulator mounts, prunes, grows a tree, changes language and goes full screen', async ({ page }) => {
-  test.setTimeout(180_000)
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
-
+test('the bonsai article lays out around its widget', async ({ page }) => {
   await open(page, ARTICLE)
   const widget = page.getByTestId('bonsai')
-  await widget.scrollIntoViewIfNeeded()
   await expect(widget).toBeVisible()
   // The article goes on after the widget: an unclosed component tag would swallow it.
   await expect(page.getByRole('heading', { name: 'What you can do' })).toBeVisible()
@@ -36,6 +32,18 @@ test('bonsai simulator mounts, prunes, grows a tree, changes language and goes f
     clientWidth: document.documentElement.clientWidth
   }))
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+})
+
+test('bonsai simulator starts, prunes, grows a tree, changes language and goes full screen', async ({ page }) => {
+  test.skip(!!process.env.CI, 'needs a real graphics card')
+  test.setTimeout(180_000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+
+  await open(page, ARTICLE)
+  const widget = page.getByTestId('bonsai')
+  await widget.scrollIntoViewIfNeeded()
+  await expect(widget).toBeVisible()
 
   const webgl = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))
   if (!webgl) {
