@@ -34,7 +34,7 @@ test('the bonsai article lays out around its widget', async ({ page }) => {
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
 })
 
-test('bonsai simulator starts, prunes, grows a tree, changes language and goes full screen', async ({ page }) => {
+test('bonsai simulator starts, prunes, grows a tree, changes tools and language and goes full screen', async ({ page }) => {
   test.skip(!!process.env.CI, 'needs a real graphics card')
   test.setTimeout(180_000)
   const errors: string[] = []
@@ -85,6 +85,22 @@ test('bonsai simulator starts, prunes, grows a tree, changes language and goes f
     await expect(page.getByTestId('bonsai-name')).toHaveText('Chinese elm', { timeout: 30_000 })
     expect(await page.evaluate(() => (window as unknown as { __bonsai: Hook }).__bonsai.state.trees.length)).toBe(before + 1)
     await page.getByTestId('bonsai-tree').click()
+  })
+
+  await test.step('tools change, and the branch view opens', async () => {
+    await page.getByTestId('bonsai-tool-saw').click()
+    await expect(page.getByTestId('bonsai-tool-saw')).toHaveClass(/dock__b--on/)
+    await page.getByTestId('bonsai-tool-shears').click()
+    await page.getByTestId('bonsai-branch-toggle').click()
+    await expect(page.getByTestId('bonsai-branch')).toBeVisible()
+    await page.getByTestId('bonsai-branch-toggle').click()
+  })
+
+  await test.step('a photograph goes into the book', async () => {
+    await page.getByTestId('bonsai-photo').click()
+    await page.getByTestId('bonsai-photos-tab').click()
+    await expect(page.getByTestId('bonsai-photos').locator('img')).toHaveCount(1, { timeout: 15_000 })
+    await page.getByTestId('bonsai-photos-tab').click()
   })
 
   await test.step('the interface changes language', async () => {

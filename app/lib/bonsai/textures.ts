@@ -3,7 +3,7 @@
 
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, NoColorSpace, LinearMipmapLinearFilter, type Texture } from 'three'
 import { makeRng, rand, clamp, lerp, smooth, pfbm2, pnoise2, pworley2, type Rng } from './rng'
-import type { SpeciesId } from './species'
+import type { BarkId } from './species'
 
 type RGB = [number, number, number]
 const hex = (h: string): RGB => {
@@ -69,7 +69,7 @@ export interface Surface { map: Texture, normalMap: Texture, roughness: number }
 
 // ---------------------------------------------------------------- bark
 
-export function barkSurface (species: SpeciesId, seed: number): Surface {
+export function barkSurface (species: BarkId, seed: number): Surface {
   const W = 512
   const s = seed % 1000
   let fn: (u: number, v: number) => { c: RGB, h: number }
@@ -176,7 +176,7 @@ export function barkSurface (species: SpeciesId, seed: number): Surface {
 
 // ---------------------------------------------------------------- foliage
 
-export type FoliageTexture = 'pine' | 'juniper' | 'maple' | 'elm' | 'cherryLeaf' | 'blossom'
+export type FoliageTexture = 'pine' | 'juniper' | 'maple' | 'elm' | 'cherryLeaf' | 'blossom' | 'willow' | 'ginkgo' | 'oval' | 'wisteria' | 'cedar' | 'berry'
 
 /**
  * Foliage cards are painted in greys; the instance colour gives the hue, so
@@ -280,6 +280,116 @@ export function foliageTexture (kind: FoliageTexture): CanvasTexture {
     }
     ctx.strokeStyle = grey(165); ctx.lineWidth = 4
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(128, 256); ctx.stroke()
+  } else if (kind === 'willow') {
+    // A hanging twig with slender leaves in pairs. The card hangs from its top edge.
+    ctx.strokeStyle = grey(150); ctx.lineWidth = 3
+    ctx.beginPath(); ctx.moveTo(128, 0); ctx.quadraticCurveTo(140, 120, 124, 250); ctx.stroke()
+    for (let i = 0; i < 15; i++) {
+      const t = i / 14
+      const y = 8 + t * 226; const x = 128 + Math.sin(t * 2.2) * 9
+      const side = i % 2 ? 1 : -1
+      const len = rand(r, 58, 92) * (1 - 0.35 * t)
+      ctx.save(); ctx.translate(x, y); ctx.rotate(side * rand(r, 0.5, 0.95) + Math.PI / 2 - side * Math.PI / 2 + (side > 0 ? 0 : Math.PI))
+      const g = ctx.createLinearGradient(0, -7, 0, 7)
+      const v = Math.floor(rand(r, 190, 255))
+      g.addColorStop(0, grey(v - 50)); g.addColorStop(0.5, grey(v)); g.addColorStop(1, grey(v - 60))
+      ctx.fillStyle = g
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.35, -len * 0.13, len, 0); ctx.quadraticCurveTo(len * 0.35, len * 0.13, 0, 0); ctx.fill()
+      ctx.restore()
+    }
+  } else if (kind === 'ginkgo') {
+    // A fan with a notch at the top, on a long stalk.
+    const g = ctx.createRadialGradient(128, 210, 20, 128, 210, 190)
+    g.addColorStop(0, grey(190)); g.addColorStop(1, grey(255))
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.moveTo(128, 206)
+    const n = 26
+    for (let i = 0; i <= n; i++) {
+      const a = lerp(-1.18, 1.18, i / n)
+      const notch = 1 - 0.2 * Math.exp(-Math.pow(a / 0.1, 2))
+      const rr = (172 + 10 * Math.sin(i * 2.1)) * notch
+      ctx.lineTo(128 + Math.sin(a) * rr, 206 - Math.cos(a) * rr)
+    }
+    ctx.closePath(); ctx.fill()
+    ctx.strokeStyle = grey(165); ctx.lineWidth = 1.5
+    for (let i = 0; i < 17; i++) {
+      const a = lerp(-1.1, 1.1, i / 16)
+      ctx.beginPath(); ctx.moveTo(128, 206); ctx.lineTo(128 + Math.sin(a) * 160, 206 - Math.cos(a) * 160); ctx.stroke()
+    }
+    ctx.lineWidth = 5
+    ctx.beginPath(); ctx.moveTo(128, 256); ctx.lineTo(128, 204); ctx.stroke()
+  } else if (kind === 'oval') {
+    // A smooth leathery leaf with a pale midrib.
+    const g = ctx.createLinearGradient(56, 0, 200, 0)
+    g.addColorStop(0, grey(190)); g.addColorStop(0.45, grey(255)); g.addColorStop(1, grey(180))
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.moveTo(128, 236)
+    ctx.bezierCurveTo(40, 200, 44, 60, 128, 10)
+    ctx.bezierCurveTo(212, 60, 216, 200, 128, 236)
+    ctx.fill()
+    ctx.strokeStyle = grey(225); ctx.lineWidth = 4
+    ctx.beginPath(); ctx.moveTo(128, 256); ctx.lineTo(128, 22); ctx.stroke()
+    ctx.strokeStyle = grey(170); ctx.lineWidth = 1.5
+    for (let i = 1; i <= 6; i++) {
+      const y = lerp(220, 50, i / 7); const w = 58 * Math.sin(Math.PI * i / 7)
+      ctx.beginPath(); ctx.moveTo(128, y); ctx.quadraticCurveTo(128 - w * 0.6, y - 10, 128 - w, y - 26); ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(128, y); ctx.quadraticCurveTo(128 + w * 0.6, y - 10, 128 + w, y - 26); ctx.stroke()
+    }
+  } else if (kind === 'wisteria') {
+    // A raceme: pea flowers down a hanging stalk, largest at the top, buds at the tip.
+    ctx.strokeStyle = grey(140); ctx.lineWidth = 2.5
+    ctx.beginPath(); ctx.moveTo(128, 0); ctx.quadraticCurveTo(136, 130, 128, 250); ctx.stroke()
+    for (let i = 0; i < 46; i++) {
+      const t = Math.pow(i / 45, 0.85)
+      const y = 6 + t * 240; const spread = 46 * (1 - t * 0.82)
+      const x = 128 + rand(r, -1, 1) * spread
+      const sz = lerp(17, 5, t) * rand(r, 0.8, 1.15)
+      const v = Math.floor(lerp(255, 150, t) * rand(r, 0.85, 1))
+      ctx.fillStyle = grey(v)
+      ctx.beginPath(); ctx.ellipse(x, y, sz, sz * 0.8, rand(r, -0.6, 0.6), 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = grey(Math.max(90, v - 70))
+      ctx.beginPath(); ctx.ellipse(x, y + sz * 0.35, sz * 0.5, sz * 0.4, 0, 0, Math.PI * 2); ctx.fill()
+    }
+  } else if (kind === 'cedar') {
+    // Plumes of short awl-shaped needles packed along each shoot.
+    ctx.lineCap = 'round'
+    const plume = (x: number, y: number, ang: number, len: number) => {
+      const steps = Math.floor(len / 7)
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps
+        ang += rand(r, -0.06, 0.06)
+        x += Math.sin(ang) * 7; y -= Math.cos(ang) * 7
+        for (const side of [-1, 1]) {
+          const a = ang + side * rand(r, 0.5, 0.9)
+          const l = lerp(26, 12, t) * rand(r, 0.8, 1.1)
+          ctx.strokeStyle = grey(Math.floor(lerp(120, 250, t) * rand(r, 0.8, 1)))
+          ctx.lineWidth = lerp(5, 3, t)
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l); ctx.stroke()
+        }
+      }
+    }
+    for (let i = 0; i < 6; i++) { plume(128 + rand(r, -10, 10), 254, rand(r, -0.75, 0.75), rand(r, 150, 226)) }
+  } else if (kind === 'berry') {
+    // A spur with two turning leaves and a few small apples on long stalks.
+    const leaf = (ang: number, len: number) => {
+      ctx.save(); ctx.translate(128, 150); ctx.rotate(ang)
+      ctx.fillStyle = grey(150)
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.4, -len * 0.3, len, 0); ctx.quadraticCurveTo(len * 0.4, len * 0.3, 0, 0); ctx.fill()
+      ctx.restore()
+    }
+    leaf(-2.4, 105); leaf(-0.7, 100)
+    ctx.strokeStyle = grey(120); ctx.lineWidth = 3
+    ctx.beginPath(); ctx.moveTo(128, 256); ctx.lineTo(128, 150); ctx.stroke()
+    for (const [x, y, rad] of [[86, 76, 34], [150, 56, 38], [180, 128, 30]] as const) {
+      ctx.strokeStyle = grey(120); ctx.lineWidth = 2.5
+      ctx.beginPath(); ctx.moveTo(128, 150); ctx.quadraticCurveTo((128 + x) / 2, y + 50, x, y + rad * 0.8); ctx.stroke()
+      const g = ctx.createRadialGradient(x - rad * 0.3, y - rad * 0.3, 2, x, y, rad)
+      g.addColorStop(0, grey(255)); g.addColorStop(0.35, grey(235)); g.addColorStop(1, grey(165))
+      ctx.fillStyle = g
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill()
+    }
   } else {
     // A simple serrate leaf: broad for elm, longer and pointed for cherry.
     const wide = kind === 'elm' ? 62 : 50
@@ -646,10 +756,20 @@ export function goboTexture (seed: number): CanvasTexture {
   const r = makeRng(seed)
   ctx.clearRect(0, 0, W, W)
   ctx.fillStyle = '#000'
+  // The stems themselves, jointed, with a twig or two at the joints.
   for (let i = 0; i < 5; i++) {
-    const x = rand(r, 0, W); const lean = rand(r, -50, 50)
-    ctx.lineWidth = rand(r, 3, 6); ctx.strokeStyle = '#000'
-    ctx.beginPath(); ctx.moveTo(x, W); ctx.lineTo(x + lean, 0); ctx.stroke()
+    const x = W * (0.08 + 0.2 * i) + rand(r, -20, 20); const lean = rand(r, -34, 34)
+    const wide = rand(r, 9, 15)
+    ctx.strokeStyle = '#000'; ctx.lineCap = 'butt'
+    const joints = 6
+    for (let j = 0; j < joints; j++) {
+      const t0 = j / joints; const t1 = (j + 1) / joints
+      ctx.lineWidth = wide
+      ctx.beginPath(); ctx.moveTo(x + lean * (1 - t0), W * (1 - t0)); ctx.lineTo(x + lean * (1 - t1), W * (1 - t1) + 3); ctx.stroke()
+      ctx.lineWidth = 2.5
+      const side = j % 2 ? 1 : -1
+      ctx.beginPath(); ctx.moveTo(x + lean * (1 - t1), W * (1 - t1)); ctx.lineTo(x + lean * (1 - t1) + side * rand(r, 40, 90), W * (1 - t1) - rand(r, 10, 50)); ctx.stroke()
+    }
   }
   for (let i = 0; i < 520; i++) {
     // Leaves gather toward the top and thin out below.

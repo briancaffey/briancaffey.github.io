@@ -1,0 +1,241 @@
+{
+ "fps": 30,
+ "total": 148.233,
+ "crossfade": 0.5,
+ "title": {
+  "start": 0,
+  "duration": 2.8
+ },
+ "end": {
+  "start": 145.033,
+  "duration": 3.2
+ },
+ "scenes": [
+  {
+   "n": "01",
+   "clip": "01-room",
+   "start": 2.3,
+   "length": 9.5,
+   "end": 11.8,
+   "clip_duration": 9.567,
+   "clip_used": 9.5,
+   "rate": 1.0,
+   "narration_start": 2.9,
+   "narration_duration": 7.053,
+   "narration_end": 9.953,
+   "ja": [
+    "ここは盆栽の部屋です。",
+    "樹も、鉢も、部屋も、音楽も、すべてコードから生まれています。"
+   ],
+   "en": "This is a bonsai room. The trees, the pots, the room and the music are all generated from code."
+  },
+  {
+   "n": "02",
+   "clip": "02-variety",
+   "start": 11.3,
+   "length": 14.267,
+   "end": 25.567,
+   "clip_duration": 22.933,
+   "clip_used": 22.827,
+   "rate": 1.6,
+   "narration_start": 11.9,
+   "narration_duration": 7.576,
+   "narration_end": 19.476,
+   "ja": [
+    "樹種は十二、樹形は十三。",
+    "種を振り直すたびに、世界に一本だけの樹が現れます。"
+   ],
+   "en": "Twelve species, thirteen styles. Every roll of the seed is a tree that has never existed before."
+  },
+  {
+   "n": "03",
+   "clip": "03-pots",
+   "start": 25.067,
+   "length": 14.233,
+   "end": 39.3,
+   "clip_duration": 14.333,
+   "clip_used": 14.233,
+   "rate": 1.0,
+   "narration_start": 25.667,
+   "narration_duration": 10.345,
+   "narration_end": 36.012,
+   "ja": [
+    "鉢は丸、楕円、長方、六角。用土は一粒ずつの赤玉土です。",
+    "ピンセットで石を置き、雑草を抜きます。"
+   ],
+   "en": "Pots are round, oval, rectangular, hexagonal. The soil is akadama, grain by grain. Tweezers set stones and pull weeds."
+  },
+  {
+   "n": "04",
+   "clip": "04-shears",
+   "start": 38.8,
+   "length": 12.133,
+   "end": 50.933,
+   "clip_duration": 12.2,
+   "clip_used": 12.133,
+   "rate": 1.0,
+   "narration_start": 39.4,
+   "narration_duration": 5.393,
+   "narration_end": 44.793,
+   "ja": [
+    "道具は五つ。剪定鋏で、伸びすぎた新梢を刈り込みます。"
+   ],
+   "en": "Five tools. The shears trim the shoots that have run too long."
+  },
+  {
+   "n": "05",
+   "clip": "05-saw",
+   "start": 50.433,
+   "length": 13.933,
+   "end": 64.367,
+   "clip_duration": 14.033,
+   "clip_used": 13.933,
+   "rate": 1.0,
+   "narration_start": 51.033,
+   "narration_duration": 7.396,
+   "narration_end": 58.429,
+   "ja": [
+    "太い枝には鋸を。",
+    "前後に挽くと、おがくずが舞い、枝が落ちます。切り枝はかごへ。"
+   ],
+   "en": "For a thick branch, the saw. Stroke back and forth: sawdust flies and the branch falls. Clippings go in the basket."
+  },
+  {
+   "n": "06",
+   "clip": "06-branch-view",
+   "start": 63.867,
+   "length": 14.667,
+   "end": 78.533,
+   "clip_duration": 23.567,
+   "clip_used": 23.467,
+   "rate": 1.6,
+   "narration_start": 64.467,
+   "narration_duration": 5.974,
+   "narration_end": 70.441,
+   "ja": [
+    "葉で見えないときは、枝ぶり図を。",
+    "枝の付け根を、正確に選んで切れます。"
+   ],
+   "en": "When leaves hide the wood, open the branch view and cut exactly at the base of a branch."
+  },
+  {
+   "n": "07",
+   "clip": "07-water-roots",
+   "start": 78.033,
+   "length": 10.833,
+   "end": 88.867,
+   "clip_duration": 18.767,
+   "clip_used": 16.792,
+   "rate": 1.55,
+   "narration_start": 78.633,
+   "narration_duration": 9.045,
+   "narration_end": 87.678,
+   "ja": [
+    "水やりは銅の如雨露で。肥料は油かすの玉肥です。",
+    "鉢を透かすと、壁に沿って回る根が見えます。"
+   ],
+   "en": "Water with the copper can. Feed with cakes of rapeseed meal. Make the pot glass, and the roots show, circling the wall."
+  },
+  {
+   "n": "08",
+   "clip": "08-shelf",
+   "start": 88.367,
+   "length": 10.9,
+   "end": 99.267,
+   "clip_duration": 10.967,
+   "clip_used": 10.9,
+   "rate": 1.0,
+   "narration_start": 88.967,
+   "narration_duration": 5.834,
+   "narration_end": 94.801,
+   "ja": [
+    "棚の樹をクリックすると卓へ。",
+    "入れ替わる樹は、互いをよけて運ばれます。"
+   ],
+   "en": "Click a tree on the shelf to bring it to the table. Trees changing places pass around each other."
+  },
+  {
+   "n": "09",
+   "clip": "09-seasons",
+   "start": 98.767,
+   "length": 13.5,
+   "end": 112.267,
+   "clip_duration": 17.633,
+   "clip_used": 17.55,
+   "rate": 1.3,
+   "narration_start": 99.367,
+   "narration_duration": 9.962,
+   "narration_end": 109.329,
+   "ja": [
+    "季節は巡ります。夏の緑、秋の紅葉、そして冬枯れ。",
+    "予定に任せた一年を、先に確かめることもできます。"
+   ],
+   "en": "The seasons turn: summer green, autumn colour, bare winter. You can check a year under your schedule in advance."
+  },
+  {
+   "n": "10",
+   "clip": "10-garden",
+   "start": 111.767,
+   "length": 12.1,
+   "end": 123.867,
+   "clip_duration": 12.167,
+   "clip_used": 12.1,
+   "rate": 1.0,
+   "narration_start": 112.367,
+   "narration_duration": 7.042,
+   "narration_end": 119.409,
+   "ja": [
+    "庭には竹林と石灯籠。",
+    "夏の夕暮れには蛍が飛び、行灯が部屋を照らします。"
+   ],
+   "en": "Outside, a bamboo grove and a stone lantern. On a summer evening fireflies drift, and the paper lantern lights the room."
+  },
+  {
+   "n": "11",
+   "clip": "11-photo",
+   "start": 123.367,
+   "length": 14.433,
+   "end": 137.8,
+   "clip_duration": 14.533,
+   "clip_used": 14.433,
+   "rate": 1.0,
+   "narration_start": 123.967,
+   "narration_duration": 5.521,
+   "narration_end": 129.488,
+   "ja": [
+    "写真を撮って写真帖へ。気に入った一枚は、壁に掛けられます。"
+   ],
+   "en": "Take a photograph for the book. Hang a favourite on the wall."
+  },
+  {
+   "n": "12",
+   "clip": "12-outro",
+   "start": 137.3,
+   "length": 8.233,
+   "end": 145.533,
+   "clip_duration": 8.333,
+   "clip_used": 8.233,
+   "rate": 1.0,
+   "narration_start": 137.9,
+   "narration_duration": 4.093,
+   "narration_end": 141.993,
+   "ja": [
+    "一期一会。盆栽シミュレーター、第一版。"
+   ],
+   "en": "One time, one meeting. Bonsai simulator, version one."
+  }
+ ],
+ "bed": {
+  "offset": 4.5,
+  "compressed_lufs": -21.3,
+  "compressed_peak_db": -0.9,
+  "gain_db": -0.1
+ },
+ "mix": {
+  "voice_gain": 0.54,
+  "bed_lufs": -21.0,
+  "bed_under": 0.3,
+  "bed_open": 0.8,
+  "ceiling_dbtp": -3.0
+ }
+}

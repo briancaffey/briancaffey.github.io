@@ -52,6 +52,8 @@ export class TNode {
   index = 0
   /** How many young internodes in a row end at this node: 0 for old wood. */
   ext = 0
+  /** Girth of this trunk against the tree's main trunk. */
+  gs = 1
 
   constructor (parent: TNode | null, pos: Vector3, dir: Vector3, order: number) {
     this.parent = parent
@@ -92,10 +94,22 @@ export class Tree {
   day = 0
 
   constructor (speciesId: SpeciesId, styleId: StyleId, seed: number, saved?: TreeData) {
-    this.species = SPECIES[speciesId]
     this.style = STYLES[styleId]
     this.seed = seed
     this.rng = makeRng(seed)
+    // No two trees of a species are alike: each has its own habit, some
+    // stiff and some wandering, some open and some tight.
+    const g = makeRng(seed ^ 0x51ed27)
+    const base = SPECIES[speciesId]
+    this.species = {
+      ...base,
+      wander: base.wander * rand(g, 0.55, 1.9),
+      spread: base.spread * rand(g, 0.8, 1.25),
+      subRatio: Math.min(0.78, base.subRatio * rand(g, 0.9, 1.1)),
+      tipUp: base.tipUp + rand(g, -10, 10),
+      pitchLow: base.pitchLow + rand(g, -9, 9),
+      pitchHigh: base.pitchHigh + rand(g, -9, 9)
+    }
     this.root = new TNode(null, new Vector3(0, 0, 0), UP.clone(), 0)
     this.root.trunkT = 0
     if (saved && this.restore(saved)) { return }
@@ -116,6 +130,7 @@ export class Tree {
       f[o + 6] = n.age; f[o + 7] = n.rest - this.day
       f[o + 8] = n.order + (n.leafy ? 16 : 0) + (n.cut ? 32 : 0) + (n.dead ? 64 : 0) + n.flush * 128
       f[o + 9] = n.dead ? n.deadAge : n.budTimer
+      f[o + 10] = n.gs
     })
     return { n: this.nodes.length, capacity: this.capacity, height: this.height, girth: this.girth, day: this.day, nodes: encode(f) }
   }
@@ -123,10 +138,12 @@ export class Tree {
   private restore (d: TreeData): boolean {
     try {
       const f = decode(d.nodes)
-      if (f.length !== d.n * STRIDE || d.n < 2) { return false }
+      // Trees saved before trunks had their own girth have one number fewer per node.
+      const stride = f.length === d.n * 10 ? 10 : STRIDE
+      if (f.length !== d.n * stride || d.n < 2) { return false }
       const made: TNode[] = []
       for (let i = 0; i < d.n; i++) {
-        const o = i * STRIDE
+        const o = i * stride
         const pi = f[o] as number
         const parent = pi >= 0 ? made[pi] as TNode : null
         if (pi >= i) { return false }
@@ -142,6 +159,7 @@ export class Tree {
         n.leafy = !!(flags & 16); n.cut = !!(flags & 32); n.dead = !!(flags & 64)
         n.flush = flags >> 7
         if (n.dead) { n.deadAge = f[o + 9] as number } else { n.budTimer = f[o + 9] as number }
+        if (stride > 10) { n.gs = f[o + 10] as number }
         made.push(n)
       }
       const first = this.root.children[0]
@@ -166,20 +184,80 @@ export class Tree {
     const H = rand(r, st.length[0], st.length[1])
     this.height = H
     this.girth = rand(r, st.girth[0], st.girth[1])
+    const count = st.trunks ? randInt(r, st.trunks[0], st.trunks[1]) : 1
+    const TAU = Math.PI * 2
+
+    if (count === 1) {
+      this.growTrunk(this.root, H, 1, null)
+    } else if (st.forest) {
+      // A grove: separate trunks joined under the soil, the tallest a little
+      // off-centre and the rest shorter toward the edges.
+      const spots: Array<[number, number]> = []
+      for (let i = 0; i < count; i++) {
+        let x = 0; let z = 0
+        for (let tries = 0; tries < 30; tries++) {
+          x = i === 0 ? rand(r, -0.12, -0.04) : rand(r, -0.4, 0.4)
+          z = rand(r, -0.14, 0.14)
+          if (spots.every(([px, pz]) => Math.hypot(px - x, pz - z) > 0.11)) { break }
+        }
+        spots.push([x, z])
+        const far = Math.min(1, Math.abs(x + 0.08) / 0.4)
+        const h = i === 0 ? H : H * lerp(0.86, 0.46, far) * rand(r, 0.9, 1.08)
+        const foot = new TNode(this.root, new Vector3(x, -0.03, z), new Vector3(x, 0.2, z).normalize(), 0)
+        foot.trunkT = 0; foot.gs = 0.6
+        const lean = new Vector3(x + 0.08, 0, z).multiplyScalar(0.35)
+        this.growTrunk(foot, h, i === 0 ? 1 : lerp(0.9, 0.6, far), lean)
+      }
+    } else {
+      // Several trunks from one base. The first is the elder; the others
+      // leave low down and lean away from it.
+      const main = this.growTrunk(this.root, H, 1, null)
+      const az0 = rand(r, 0, TAU)
+      for (let i = 1; i < count; i++) {
+        const az = az0 + (i / (count - 1 || 1)) * TAU * (count === 2 ? 0 : 1) + rand(r, -0.3, 0.3)
+        const lean = new Vector3(Math.cos(az), 0, Math.sin(az)).multiplyScalar(count === 2 ? 0.42 : rand(r, 0.4, 0.62))
+        const share = count === 2 ? rand(r, 0.58, 0.7) : rand(r, 0.5, 0.86)
+        this.growTrunk(main[1] as TNode, H * share, share * 0.92, lean)
+      }
+    }
+
+    this.reindex()
+    for (const n of this.nodes) {
+      n.leafy = n.depthToTip <= sp.foliageDepth && (n.order > 0 || n.children.length === 0)
+      n.age = 400
+      // Stagger the buds so the tree does not push everywhere at once.
+      n.rest = Math.floor(rand(r, 0, 40))
+    }
+    this.reindex()
+    this.capacity = Math.round(this.leafyCount * 1.3) + 10
+    this.updateRadii(true)
+  }
+
+  /**
+   * One trunk and its branches, rising from `start`. `gs` scales its girth
+   * against the tree's main trunk; `lean` pushes it sideways.
+   */
+  private growTrunk (start: TNode, H: number, gs: number, lean: Vector3 | null): TNode[] {
+    const r = this.rng
+    const sp = this.species
+    const st = this.style
+    const line = st.trunks ? (st.forest ? 'chokkan' : 'moyogi') : st.weeping || st.rock ? 'moyogi' : st.id
+    const soft = st.trunks ? 0.5 : 1
 
     const h0 = rand(r, 0, Math.PI * 2)
     const u = new Vector3(Math.cos(h0), 0, Math.sin(h0))
     const v = new Vector3(-Math.sin(h0), 0, Math.cos(h0))
-    const amp = rand(r, 0.55, 0.95)
+    const amp = rand(r, 0.55, 0.95) * soft
     const bends = rand(r, 1.1, 1.9)
     const ph1 = rand(r, 0, Math.PI * 2)
     const ph2 = rand(r, 0, Math.PI * 2)
-    const lean = rand(r, 0.55, 0.85)
+    const leanBy = rand(r, 0.55, 0.85)
     const TAU = Math.PI * 2
+    const ns = r() * 50
 
     const trunkDir = (t: number): Vector3 => {
       const d = new Vector3()
-      switch (st.id) {
+      switch (line) {
         case 'chokkan':
           d.copy(UP).addScaledVector(u, 0.03 * Math.sin(TAU * t + ph1))
           break
@@ -189,7 +267,7 @@ export class Tree {
           break
         }
         case 'shakan':
-          d.copy(UP).addScaledVector(u, lean).addScaledVector(v, 0.16 * Math.sin(TAU * 1.3 * t + ph1))
+          d.copy(UP).addScaledVector(u, leanBy).addScaledVector(v, 0.16 * Math.sin(TAU * 1.3 * t + ph1))
           break
         case 'fukinagashi':
           d.copy(UP).multiplyScalar(1 - 0.3 * t).addScaledVector(u, 0.35 + 0.75 * t).addScaledVector(v, 0.2 * Math.sin(TAU * 1.2 * t + ph1))
@@ -212,27 +290,30 @@ export class Tree {
         default:
           d.copy(UP).addScaledVector(u, 0.02 * Math.sin(TAU * t + ph1))
       }
+      // A second trunk leans away from the first and then straightens.
+      if (lean) { d.addScaledVector(lean, 1 - 0.75 * t) }
       // A little irregularity so no trunk is a pure sine.
-      d.x += 0.07 * noise3(t * 6, 0.5, 0, this.seed)
-      d.z += 0.07 * noise3(t * 6, 9.5, 0, this.seed)
+      d.x += 0.07 * noise3(t * 6, 0.5 + ns, 0, this.seed)
+      d.z += 0.07 * noise3(t * 6, 9.5 + ns, 0, this.seed)
       return d.normalize()
     }
 
     const segLen = 0.035
     const nSeg = Math.max(6, Math.round(H / segLen))
-    const trunk: TNode[] = [this.root]
-    let prev = this.root
+    const trunk: TNode[] = [start]
+    let prev = start
     for (let i = 1; i <= nSeg; i++) {
       const t = i / nSeg
       const d = trunkDir(t)
       const n = new TNode(prev, prev.pos.clone().addScaledVector(d, segLen), d, 0)
-      n.trunkT = t
+      n.trunkT = t; n.gs = gs
       trunk.push(n)
       prev = n
     }
-    this.root.dir.copy((trunk[1] as TNode).dir)
+    if (start === this.root) { this.root.dir.copy((trunk[1] as TNode).dir) }
 
-    const nB = randInt(r, st.branches[0], st.branches[1])
+    const small = Math.pow(H / this.height, 0.8)
+    const nB = Math.max(2, Math.round(randInt(r, st.branches[0], st.branches[1]) * (gs < 1 ? small : 1)))
     const az0 = rand(r, 0, TAU)
     if (st.id === 'hokidachi') {
       // Broom: everything divides from the top of a short trunk.
@@ -255,10 +336,13 @@ export class Tree {
         const c = (trunk[Math.min(nSeg, idx + 3)] as TNode).dir.clone().sub((trunk[Math.max(1, idx - 3)] as TNode).dir)
         c.y = 0
         if (c.length() > 0.06) { a.addScaledVector(c.normalize(), -1.1).normalize() }
+        // In a group, branches grow away from the other trunks.
+        if (lean && lean.lengthSq() > 1e-4) { a.addScaledVector(lean.clone().normalize(), 0.9).normalize() }
         if (st.id === 'fukinagashi') { a.multiplyScalar(0.35).add(u).normalize() }
         if (st.id === 'shakan' && i === 0) { a.copy(u).multiplyScalar(-1).addScaledVector(v, rand(r, -0.3, 0.3)).normalize() }
         let pitch = lerp(sp.pitchLow, sp.pitchHigh, Math.pow(f, 1.5)) + rand(r, -6, 6)
         if (st.id === 'kengai' || st.id === 'hankengai') { pitch += 16 }
+        if (st.weeping) { pitch = rand(r, 24, 44) }
         const d = a.multiplyScalar(Math.cos(rad(pitch))).addScaledVector(UP, Math.sin(rad(pitch)))
         const along = d.dot(node.dir)
         if (along > 0.6) { d.addScaledVector(node.dir, -(along - 0.6)) }
@@ -274,17 +358,7 @@ export class Tree {
       }
       top.leafy = true
     }
-
-    this.reindex()
-    for (const n of this.nodes) {
-      n.leafy = n.depthToTip <= sp.foliageDepth && (n.order > 0 || n.children.length === 0)
-      n.age = 400
-      // Stagger the buds so the tree does not push everywhere at once.
-      n.rest = Math.floor(rand(r, 0, 40))
-    }
-    this.reindex()
-    this.capacity = Math.round(this.leafyCount * 1.3) + 10
-    this.updateRadii(true)
+    return trunk
   }
 
   private growBranch (start: TNode, dir0: Vector3, length: number, order: number, round: boolean) {
@@ -294,7 +368,8 @@ export class Tree {
     const n = Math.max(2, Math.round(length / seg))
     let heading = Math.atan2(dir0.z, dir0.x)
     const pitch0 = Math.asin(clamp(dir0.y, -1, 1))
-    const pitchEnd = pitch0 + rad(sp.tipUp) * (order === 1 ? 1 : 0.5)
+    const weeping = !!this.style.weeping
+    const pitchEnd = weeping ? rad(order === 1 ? -58 : -82) : pitch0 + rad(sp.tipUp) * (order === 1 ? 1 : 0.5)
     const ns = r() * 1000
     const firstK = order === 1 ? Math.max(2, Math.round(n * 0.22)) : 1
     let side = r() < 0.5 ? 1 : -1
@@ -303,7 +378,7 @@ export class Tree {
     for (let k = 1; k <= n; k++) {
       const s = k / n
       heading += noise3(s * 3.1, ns, 0) * sp.wander * 0.34
-      const pitch = lerp(pitch0, pitchEnd, s * s) + noise3(s * 4.3, ns, 7) * 0.14 * sp.wander
+      const pitch = lerp(pitch0, pitchEnd, weeping ? smooth(0.1, 0.85, s) : s * s) + noise3(s * 4.3, ns, 7) * 0.14 * sp.wander
       const d = dirFrom(heading, pitch)
       const node = new TNode(prev, prev.pos.clone().addScaledVector(d, seg * (k === n ? rand(r, 0.5, 1) : 1)), d, order)
       if (order < (round ? Math.min(sp.maxOrder, 3) : sp.maxOrder) && k >= firstK && (k - firstK) % (round && order > 1 ? 2 : sp.every) === 0 && k < n) {
@@ -311,7 +386,7 @@ export class Tree {
         const h2 = heading + side * rad(sp.spread) * rand(r, 0.8, 1.2)
         // Pads are flat: side branches rise a little, never hang. A broom
         // divides in every direction instead.
-        const p2 = pitch + rad(round ? rand(r, -18, 22) : rand(r, 2, 14))
+        const p2 = weeping ? pitch - rad(rand(r, 10, 34)) : pitch + rad(round ? rand(r, -18, 22) : rand(r, 2, 14))
         pending.push([node, h2, p2, subLen])
         side = -side
       }
@@ -362,8 +437,9 @@ export class Tree {
         // The trunk is older than anything on it: give it a designed taper
         // as a floor under whatever the pipe model asks for.
         // and a ceiling over it, so a heavy crown cannot swell it into a post.
-        const taper = this.girth * (0.1 + 0.9 * Math.pow(1 - n.trunkT, 1.45))
-        n.rt = Math.max(Math.min(n.rt, this.girth * 1.1, taper * 1.9 + 0.006), taper, sp.twig)
+        const girth = this.girth * n.gs
+        const taper = girth * (0.1 + 0.9 * Math.pow(1 - n.trunkT, 1.45))
+        n.rt = Math.max(Math.min(n.rt, girth * 1.1, taper * 1.9 + 0.006), taper, sp.twig)
       }
       const p = n.parent
       if (p) { n.rt = Math.min(n.rt, p.children[0] === n ? p.rt : p.rt * 0.6) }
@@ -459,10 +535,11 @@ export class Tree {
       }
     }
 
+    const droop = (sp.droop ?? 0) * 0.55 + (this.style.weeping ? 0.22 : 0)
     const shoot = (from: TNode, v: number, order: number, fan: number) => {
       // New shoots head for the light: up and out, a little unruly.
       const d = from.dir.clone()
-      if (d.y < 0.7) { d.y += 0.13 }
+      if (droop > 0) { d.y -= droop } else if (d.y < 0.7) { d.y += 0.13 }
       d.x += rand(r, -1, 1) * (0.14 + fan)
       d.z += rand(r, -1, 1) * (0.14 + fan)
       d.y += rand(r, -0.3, 1) * fan * 0.6
@@ -583,7 +660,7 @@ export class Tree {
 
 /** Wood younger than this (in days) still counts as this year's growth. */
 export const YOUNG = 240
-const STRIDE = 10
+const STRIDE = 11
 
 export interface TreeData { n: number, capacity: number, height: number, girth: number, day: number, nodes: string }
 

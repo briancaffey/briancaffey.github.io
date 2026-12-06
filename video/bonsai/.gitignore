@@ -1,0 +1,13 @@
+# Footage, narration and renders are made by the tools here and are large.
+footage/
+voice/
+music/
+renders/
+film/assets/clips/
+film/assets/voice/
+film/assets/music/
+film/renders/
+node_modules/
+film/.hyperframes/
+film/snapshots/
+__pycache__/

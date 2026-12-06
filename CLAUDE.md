@@ -35,7 +35,10 @@ The repository is public.
   site's `i18n/`). It is loaded on demand by
   `components/content/bonsai/BonsaiGarden.vue`, so Three.js stays out of the
   main bundle. Everything in it is generated from code; it has no assets. The
-  collection is saved in the visitor's `localStorage`. A component embedded in
+  collection and the photo book are saved in the visitor's browser
+  (IndexedDB, with a copy of the collection in `localStorage`); `store.ts`
+  owns the format, so bump its version if the saved shape changes. The demo
+  film's source is `video/bonsai/`. A component embedded in
   an article needs an explicit closing tag (`<bonsai-garden></bonsai-garden>`);
   a bare self-closing tag swallows the rest of the article.
 - `public/static/` holds article images and media, one directory per article

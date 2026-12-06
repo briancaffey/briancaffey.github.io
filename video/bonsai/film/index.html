@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      /* The game's interface faces, as installed on the machine that renders. */
+      @font-face { font-family: "Bonsai Mincho"; font-weight: 600; src: local("Hiragino Mincho ProN W6"), local("HiraMinProN-W6"); }
+      @font-face { font-family: "Bonsai Mincho"; font-weight: 300; src: local("Hiragino Mincho ProN W3"), local("HiraMinProN-W3"); }
+      @font-face { font-family: "Bonsai Serif"; font-weight: 400; src: local("Georgia"); }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #14110d; }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #14110d; }
+      #ground { position: absolute; inset: 0; background: #14110d; }
+      .shot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: contain; }
+      /* Subtitles sit in a band whose lower edge is above the game's own bottom controls (about 150 px). */
+      #captions { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+      .cap { position: absolute; left: 192px; width: 1536px; bottom: 158px; display: flex; justify-content: center; }
+      .cap-in { display: inline-block; padding: 12px 30px 14px; border-radius: 6px; text-align: center;
+                background: rgba(20, 17, 13, 0.78); box-shadow: 0 0 0 1px rgba(243, 234, 216, 0.10); }
+      .cap-ja { font: 600 36px/1.38 "Bonsai Mincho", serif; color: #f3ead8; letter-spacing: 0.02em; white-space: nowrap; }
+      .cap-en { margin-top: 5px; font: 400 25px/1.32 "Bonsai Serif", serif; color: #e2d8c3; max-width: 1380px; text-wrap: balance; }
+    </style>
+  </head>
+  <body>
+    <!-- Written by tools/build.py from script.json, the footage and the narration's measured durations.
+         Change the edit there (speeds, levels, timing) and the cards in compositions/. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="148.233" data-width="1920" data-height="1080"
+         data-fx-chain="{&quot;version&quot;:1,&quot;nodes&quot;:[{&quot;type&quot;:&quot;truepeak&quot;,&quot;id&quot;:&quot;m1&quot;,&quot;label&quot;:&quot;Delivery ceiling&quot;,&quot;params&quot;:{&quot;ceiling&quot;:-3.0,&quot;lookahead&quot;:3,&quot;release&quot;:80}}]}">
+      <div id="ground" class="clip" data-start="0" data-duration="148.233" data-track-index="0" style="z-index:0"></div>
+      <div id="title" class="clip" data-composition-id="title" data-composition-src="compositions/title.html" data-start="0" data-duration="2.8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="end" class="clip" data-composition-id="end" data-composition-src="compositions/end.html" data-start="145.033" data-duration="3.2" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:50"></div>
+      <video id="shot01" class="clip shot" src="assets/clips/01-room.mp4" muted playsinline data-start="2.3" data-duration="9.5" data-track-index="2" style="z-index:10"></video>
+      <video id="shot02" class="clip shot" src="assets/clips/02-variety.mp4" muted playsinline data-start="11.3" data-duration="14.267" data-playback-rate="1.6" data-track-index="3" style="z-index:11"></video>
+      <video id="shot03" class="clip shot" src="assets/clips/03-pots.mp4" muted playsinline data-start="25.067" data-duration="14.233" data-track-index="2" style="z-index:12"></video>
+      <video id="shot04" class="clip shot" src="assets/clips/04-shears.mp4" muted playsinline data-start="38.8" data-duration="12.133" data-track-index="3" style="z-index:13"></video>
+      <video id="shot05" class="clip shot" src="assets/clips/05-saw.mp4" muted playsinline data-start="50.433" data-duration="13.933" data-track-index="2" style="z-index:14"></video>
+      <video id="shot06" class="clip shot" src="assets/clips/06-branch-view.mp4" muted playsinline data-start="63.867" data-duration="14.667" data-playback-rate="1.6" data-track-index="3" style="z-index:15"></video>
+      <video id="shot07" class="clip shot" src="assets/clips/07-water-roots.mp4" muted playsinline data-start="78.033" data-duration="10.833" data-playback-rate="1.55" data-track-index="2" style="z-index:16"></video>
+      <video id="shot08" class="clip shot" src="assets/clips/08-shelf.mp4" muted playsinline data-start="88.367" data-duration="10.9" data-track-index="3" style="z-index:17"></video>
+      <video id="shot09" class="clip shot" src="assets/clips/09-seasons.mp4" muted playsinline data-start="98.767" data-duration="13.5" data-playback-rate="1.3" data-track-index="2" style="z-index:18"></video>
+      <video id="shot10" class="clip shot" src="assets/clips/10-garden.mp4" muted playsinline data-start="111.767" data-duration="12.1" data-track-index="3" style="z-index:19"></video>
+      <video id="shot11" class="clip shot" src="assets/clips/11-photo.mp4" muted playsinline data-start="123.367" data-duration="14.433" data-track-index="2" style="z-index:20"></video>
+      <video id="shot12" class="clip shot" src="assets/clips/12-outro.mp4" muted playsinline data-start="137.3" data-duration="8.233" data-track-index="3" style="z-index:21"></video>
+      <div id="captions" class="clip" data-start="0" data-duration="148.233" data-track-index="30" data-track-kind="captions" style="z-index:60">
+        <div id="cap01" class="clip cap" data-start="2.9" data-duration="7.053"><div id="cap01-in" class="cap-in"><div class="cap-ja" lang="ja">ここは盆栽の部屋です。<br />樹も、鉢も、部屋も、音楽も、すべてコードから生まれています。</div><div class="cap-en" lang="en">This is a bonsai room. The trees, the pots, the room and the music are all generated from code.</div></div></div>
+        <div id="cap02" class="clip cap" data-start="11.9" data-duration="7.576"><div id="cap02-in" class="cap-in"><div class="cap-ja" lang="ja">樹種は十二、樹形は十三。<br />種を振り直すたびに、世界に一本だけの樹が現れます。</div><div class="cap-en" lang="en">Twelve species, thirteen styles. Every roll of the seed is a tree that has never existed before.</div></div></div>
+        <div id="cap03" class="clip cap" data-start="25.667" data-duration="10.345"><div id="cap03-in" class="cap-in"><div class="cap-ja" lang="ja">鉢は丸、楕円、長方、六角。用土は一粒ずつの赤玉土です。<br />ピンセットで石を置き、雑草を抜きます。</div><div class="cap-en" lang="en">Pots are round, oval, rectangular, hexagonal. The soil is akadama, grain by grain. Tweezers set stones and pull weeds.</div></div></div>
+        <div id="cap04" class="clip cap" data-start="39.4" data-duration="5.393"><div id="cap04-in" class="cap-in"><div class="cap-ja" lang="ja">道具は五つ。剪定鋏で、伸びすぎた新梢を刈り込みます。</div><div class="cap-en" lang="en">Five tools. The shears trim the shoots that have run too long.</div></div></div>
+        <div id="cap05" class="clip cap" data-start="51.033" data-duration="7.396"><div id="cap05-in" class="cap-in"><div class="cap-ja" lang="ja">太い枝には鋸を。<br />前後に挽くと、おがくずが舞い、枝が落ちます。切り枝はかごへ。</div><div class="cap-en" lang="en">For a thick branch, the saw. Stroke back and forth: sawdust flies and the branch falls. Clippings go in the basket.</div></div></div>
+        <div id="cap06" class="clip cap" data-start="64.467" data-duration="5.974"><div id="cap06-in" class="cap-in"><div class="cap-ja" lang="ja">葉で見えないときは、枝ぶり図を。<br />枝の付け根を、正確に選んで切れます。</div><div class="cap-en" lang="en">When leaves hide the wood, open the branch view and cut exactly at the base of a branch.</div></div></div>
+        <div id="cap07" class="clip cap" data-start="78.633" data-duration="9.045"><div id="cap07-in" class="cap-in"><div class="cap-ja" lang="ja">水やりは銅の如雨露で。肥料は油かすの玉肥です。<br />鉢を透かすと、壁に沿って回る根が見えます。</div><div class="cap-en" lang="en">Water with the copper can. Feed with cakes of rapeseed meal. Make the pot glass, and the roots show, circling the wall.</div></div></div>
+        <div id="cap08" class="clip cap" data-start="88.967" data-duration="5.834"><div id="cap08-in" class="cap-in"><div class="cap-ja" lang="ja">棚の樹をクリックすると卓へ。<br />入れ替わる樹は、互いをよけて運ばれます。</div><div class="cap-en" lang="en">Click a tree on the shelf to bring it to the table. Trees changing places pass around each other.</div></div></div>
+        <div id="cap09" class="clip cap" data-start="99.367" data-duration="9.962"><div id="cap09-in" class="cap-in"><div class="cap-ja" lang="ja">季節は巡ります。夏の緑、秋の紅葉、そして冬枯れ。<br />予定に任せた一年を、先に確かめることもできます。</div><div class="cap-en" lang="en">The seasons turn: summer green, autumn colour, bare winter. You can check a year under your schedule in advance.</div></div></div>
+        <div id="cap10" class="clip cap" data-start="112.367" data-duration="7.042"><div id="cap10-in" class="cap-in"><div class="cap-ja" lang="ja">庭には竹林と石灯籠。<br />夏の夕暮れには蛍が飛び、行灯が部屋を照らします。</div><div class="cap-en" lang="en">Outside, a bamboo grove and a stone lantern. On a summer evening fireflies drift, and the paper lantern lights the room.</div></div></div>
+        <div id="cap11" class="clip cap" data-start="123.967" data-duration="5.521"><div id="cap11-in" class="cap-in"><div class="cap-ja" lang="ja">写真を撮って写真帖へ。気に入った一枚は、壁に掛けられます。</div><div class="cap-en" lang="en">Take a photograph for the book. Hang a favourite on the wall.</div></div></div>
+        <div id="cap12" class="clip cap" data-start="137.9" data-duration="4.093"><div id="cap12-in" class="cap-in"><div class="cap-ja" lang="ja">一期一会。盆栽シミュレーター、第一版。</div><div class="cap-en" lang="en">One time, one meeting. Bonsai simulator, version one.</div></div></div>
+      </div>
+      <audio id="vo01" class="clip" src="assets/voice/01.wav" data-start="2.9" data-duration="7.053" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo02" class="clip" src="assets/voice/02.wav" data-start="11.9" data-duration="7.576" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo03" class="clip" src="assets/voice/03.wav" data-start="25.667" data-duration="10.345" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo04" class="clip" src="assets/voice/04.wav" data-start="39.4" data-duration="5.393" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo05" class="clip" src="assets/voice/05.wav" data-start="51.033" data-duration="7.396" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo06" class="clip" src="assets/voice/06.wav" data-start="64.467" data-duration="5.974" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo07" class="clip" src="assets/voice/07.wav" data-start="78.633" data-duration="9.045" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo08" class="clip" src="assets/voice/08.wav" data-start="88.967" data-duration="5.834" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo09" class="clip" src="assets/voice/09.wav" data-start="99.367" data-duration="9.962" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo10" class="clip" src="assets/voice/10.wav" data-start="112.367" data-duration="7.042" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo11" class="clip" src="assets/voice/11.wav" data-start="123.967" data-duration="5.521" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="vo12" class="clip" src="assets/voice/12.wav" data-start="137.9" data-duration="4.093" data-track-index="40" data-volume="0.54"></audio>
+      <audio id="bed" class="clip" src="assets/music/bed.wav" data-start="0" data-duration="148.233" data-track-index="41" data-volume="1" data-automation="{&quot;version&quot;:1,&quot;lanes&quot;:[{&quot;target&quot;:&quot;volume&quot;,&quot;points&quot;:[{&quot;t&quot;:0,&quot;v&quot;:0},{&quot;t&quot;:1.5,&quot;v&quot;:0.8},{&quot;t&quot;:2.55,&quot;v&quot;:0.8},{&quot;t&quot;:2.9,&quot;v&quot;:0.3},{&quot;t&quot;:10.103,&quot;v&quot;:0.3},{&quot;t&quot;:10.453,&quot;v&quot;:0.8},{&quot;t&quot;:11.55,&quot;v&quot;:0.8},{&quot;t&quot;:11.9,&quot;v&quot;:0.3},{&quot;t&quot;:19.626,&quot;v&quot;:0.3},{&quot;t&quot;:19.976,&quot;v&quot;:0.8},{&quot;t&quot;:25.317,&quot;v&quot;:0.8},{&quot;t&quot;:25.667,&quot;v&quot;:0.3},{&quot;t&quot;:36.162,&quot;v&quot;:0.3},{&quot;t&quot;:36.512,&quot;v&quot;:0.8},{&quot;t&quot;:39.05,&quot;v&quot;:0.8},{&quot;t&quot;:39.4,&quot;v&quot;:0.3},{&quot;t&quot;:44.943,&quot;v&quot;:0.3},{&quot;t&quot;:45.293,&quot;v&quot;:0.8},{&quot;t&quot;:50.683,&quot;v&quot;:0.8},{&quot;t&quot;:51.033,&quot;v&quot;:0.3},{&quot;t&quot;:58.579,&quot;v&quot;:0.3},{&quot;t&quot;:58.929,&quot;v&quot;:0.8},{&quot;t&quot;:64.117,&quot;v&quot;:0.8},{&quot;t&quot;:64.467,&quot;v&quot;:0.3},{&quot;t&quot;:70.591,&quot;v&quot;:0.3},{&quot;t&quot;:70.941,&quot;v&quot;:0.8},{&quot;t&quot;:78.283,&quot;v&quot;:0.8},{&quot;t&quot;:78.633,&quot;v&quot;:0.3},{&quot;t&quot;:87.828,&quot;v&quot;:0.3},{&quot;t&quot;:88.178,&quot;v&quot;:0.8},{&quot;t&quot;:88.617,&quot;v&quot;:0.8},{&quot;t&quot;:88.967,&quot;v&quot;:0.3},{&quot;t&quot;:94.951,&quot;v&quot;:0.3},{&quot;t&quot;:95.301,&quot;v&quot;:0.8},{&quot;t&quot;:99.017,&quot;v&quot;:0.8},{&quot;t&quot;:99.367,&quot;v&quot;:0.3},{&quot;t&quot;:109.479,&quot;v&quot;:0.3},{&quot;t&quot;:109.829,&quot;v&quot;:0.8},{&quot;t&quot;:112.017,&quot;v&quot;:0.8},{&quot;t&quot;:112.367,&quot;v&quot;:0.3},{&quot;t&quot;:119.559,&quot;v&quot;:0.3},{&quot;t&quot;:119.909,&quot;v&quot;:0.8},{&quot;t&quot;:123.617,&quot;v&quot;:0.8},{&quot;t&quot;:123.967,&quot;v&quot;:0.3},{&quot;t&quot;:129.638,&quot;v&quot;:0.3},{&quot;t&quot;:129.988,&quot;v&quot;:0.8},{&quot;t&quot;:137.55,&quot;v&quot;:0.8},{&quot;t&quot;:137.9,&quot;v&quot;:0.3},{&quot;t&quot;:142.143,&quot;v&quot;:0.3},{&quot;t&quot;:142.493,&quot;v&quot;:0.8},{&quot;t&quot;:145.633,&quot;v&quot;:0.8},{&quot;t&quot;:148.233,&quot;v&quot;:0}]}]}"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#shot01", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 2.3);
+      tl.fromTo("#cap01-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 2.9);
+      tl.fromTo("#shot02", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 11.3);
+      tl.fromTo("#cap02-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 11.9);
+      tl.fromTo("#shot03", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 25.067);
+      tl.fromTo("#cap03-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 25.667);
+      tl.fromTo("#shot04", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 38.8);
+      tl.fromTo("#cap04-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 39.4);
+      tl.fromTo("#shot05", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 50.433);
+      tl.fromTo("#cap05-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 51.033);
+      tl.fromTo("#shot06", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 63.867);
+      tl.fromTo("#cap06-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 64.467);
+      tl.fromTo("#shot07", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 78.033);
+      tl.fromTo("#cap07-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 78.633);
+      tl.fromTo("#shot08", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 88.367);
+      tl.fromTo("#cap08-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 88.967);
+      tl.fromTo("#shot09", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 98.767);
+      tl.fromTo("#cap09-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 99.367);
+      tl.fromTo("#shot10", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 111.767);
+      tl.fromTo("#cap10-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 112.367);
+      tl.fromTo("#shot11", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 123.367);
+      tl.fromTo("#cap11-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 123.967);
+      tl.fromTo("#shot12", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 137.3);
+      tl.fromTo("#cap12-in", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power1.out" }, 137.9);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
