@@ -1,0 +1,119 @@
+// Materials, textures and leaf shapes shared by every tree in the room.
+// Each species gets one bark material and each foliage texture one leaf
+// material, however many trees use them.
+
+import {
+  MeshStandardMaterial, MeshDepthMaterial, RGBADepthPacking, DoubleSide, Vector2, Vector3, Color, InstancedMesh,
+  type BufferGeometry, type Texture
+} from 'three'
+import type { SpeciesId, FoliageLook, FoliageKind } from './species'
+import { barkSurface, foliageTexture, type Surface, type FoliageTexture } from './textures'
+import { foliageGeometry, foliageCount, layoutFoliage } from './treeMesh'
+import type { TNode } from './tree'
+
+export class TreeAssets {
+  /** Shared shader inputs: time for the breeze, and where the sun is. */
+  readonly uniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: new Vector3(0, 1, 0) },
+    uSun: { value: 1 },
+    uBreeze: { value: 1 }
+  }
+
+  readonly capMat = new MeshStandardMaterial({ color: '#e6cfa4', roughness: 0.75 })
+  private barks = new Map<SpeciesId, { surface: Surface, mat: MeshStandardMaterial }>()
+  private leafTex = new Map<FoliageTexture, Texture>()
+  private leafMats = new Map<FoliageTexture, { mat: MeshStandardMaterial, depth: MeshDepthMaterial }>()
+  private leafGeo = new Map<FoliageKind, BufferGeometry>()
+
+  bark (species: SpeciesId): MeshStandardMaterial {
+    let b = this.barks.get(species)
+    if (!b) {
+      const surface = barkSurface(species, 11)
+      const mat = new MeshStandardMaterial({ map: surface.map, normalMap: surface.normalMap, roughness: surface.roughness })
+      mat.normalScale = new Vector2(1.1, 1.1)
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec3 aTint;\nvarying vec3 vTint;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = aTint;')
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vTint;')
+          .replace('#include <map_fragment>', [
+            '#include <map_fragment>',
+            'float lum = dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2));',
+            // Deadwood bleaches to silver; this year's overlong shoots show
+            // cool; the part about to be cut glows warm.
+            'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.55) * (0.5 + lum * 1.6), vTint.y * 0.92);',
+            'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.35, 0.75, 1.0), vTint.z * 0.55);',
+            'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.4, 0.16), vTint.x * 0.5);'
+          ].join('\n'))
+      }
+      b = { surface, mat }
+      this.barks.set(species, b)
+    }
+    return b.mat
+  }
+
+  private leafMaterial (key: FoliageTexture) {
+    let m = this.leafMats.get(key)
+    if (!m) {
+      let t = this.leafTex.get(key)
+      if (!t) { t = foliageTexture(key); this.leafTex.set(key, t) }
+      const u = this.uniforms
+      // A breeze: each card rocks a little about its base, out of step with its neighbours.
+      const sway = [
+        '#include <begin_vertex>',
+        '#ifdef USE_INSTANCING',
+        'float ph = dot(instanceMatrix[3].xyz, vec3(37.0, 17.0, 29.0));',
+        'float sw = (sin(uTime * 1.7 + ph) + 0.5 * sin(uTime * 3.1 + ph * 1.7)) * uBreeze;',
+        'transformed.x += sw * 0.045 * uv.y;',
+        'transformed.z += sw * 0.03 * uv.y * cos(ph);',
+        '#endif'
+      ].join('\n')
+      const mat = new MeshStandardMaterial({ map: t, alphaTest: 0.4, side: DoubleSide, roughness: 0.72, metalness: 0 })
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = u.uTime; shader.uniforms.uBreeze = u.uBreeze
+        shader.uniforms.uSunDir = u.uSunDir; shader.uniforms.uSun = u.uSun
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uBreeze;')
+          .replace('#include <begin_vertex>', sway)
+        // Leaves are thin: seen against the sun they glow with the light coming through.
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 uSunDir;\nuniform float uSun;')
+          .replace('#include <emissivemap_fragment>', [
+            '#include <emissivemap_fragment>',
+            'float through = pow(clamp(dot(normalize(vViewPosition), -uSunDir), 0.0, 1.0), 2.0);',
+            'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.95, 0.7) * through * uSun * 0.55;'
+          ].join('\n'))
+      }
+      const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, map: t, alphaTest: 0.4 })
+      m = { mat, depth }
+      this.leafMats.set(key, m)
+    }
+    return m
+  }
+
+  /** An instanced mesh of leaf cards for a set of nodes, or null if they carry none. */
+  makeFoliage (nodes: TNode[], look: FoliageLook, origin: Vector3, health: number, spare: number): { mesh: InstancedMesh | null, map: Int32Array } {
+    const count = foliageCount(nodes, look)
+    if (!count) { return { mesh: null, map: new Int32Array(0) } }
+    let geo = this.leafGeo.get(look.kind)
+    if (!geo) { geo = foliageGeometry(look.kind); this.leafGeo.set(look.kind, geo) }
+    const m = this.leafMaterial(look.texture)
+    const mesh = new InstancedMesh(geo, m.mat, Math.ceil(count * spare))
+    mesh.customDepthMaterial = m.depth
+    mesh.castShadow = true; mesh.receiveShadow = true
+    mesh.setColorAt(0, new Color(1, 1, 1))
+    mesh.userData = { kind: look.kind, tex: look.texture }
+    const map = layoutFoliage(mesh, nodes, look, origin, health)
+    return { mesh, map }
+  }
+
+  dispose () {
+    this.capMat.dispose()
+    for (const b of this.barks.values()) { b.mat.dispose(); b.surface.map.dispose(); b.surface.normalMap.dispose() }
+    for (const t of this.leafTex.values()) { t.dispose() }
+    for (const m of this.leafMats.values()) { m.mat.dispose(); m.depth.dispose() }
+    for (const g of this.leafGeo.values()) { g.dispose() }
+  }
+}
