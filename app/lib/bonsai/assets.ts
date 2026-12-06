@@ -6,7 +6,7 @@ import {
   MeshStandardMaterial, MeshDepthMaterial, RGBADepthPacking, DoubleSide, Vector2, Vector3, Color, InstancedMesh,
   type BufferGeometry, type Texture
 } from 'three'
-import type { SpeciesId, FoliageLook, FoliageKind } from './species'
+import { SPECIES, type SpeciesId, type BarkId, type FoliageLook, type FoliageKind } from './species'
 import { barkSurface, foliageTexture, type Surface, type FoliageTexture } from './textures'
 import { foliageGeometry, foliageCount, layoutFoliage } from './treeMesh'
 import type { TNode } from './tree'
@@ -21,6 +21,7 @@ export class TreeAssets {
   }
 
   readonly capMat = new MeshStandardMaterial({ color: '#e6cfa4', roughness: 0.75 })
+  private surfaces = new Map<BarkId, Surface>()
   private barks = new Map<SpeciesId, { surface: Surface, mat: MeshStandardMaterial }>()
   private leafTex = new Map<FoliageTexture, Texture>()
   private leafMats = new Map<FoliageTexture, { mat: MeshStandardMaterial, depth: MeshDepthMaterial }>()
@@ -29,8 +30,11 @@ export class TreeAssets {
   bark (species: SpeciesId): MeshStandardMaterial {
     let b = this.barks.get(species)
     if (!b) {
-      const surface = barkSurface(species, 11)
-      const mat = new MeshStandardMaterial({ map: surface.map, normalMap: surface.normalMap, roughness: surface.roughness })
+      const sp = SPECIES[species]
+      const recipe = sp.bark ?? (species as BarkId)
+      let surface = this.surfaces.get(recipe)
+      if (!surface) { surface = barkSurface(recipe, 11); this.surfaces.set(recipe, surface) }
+      const mat = new MeshStandardMaterial({ map: surface.map, normalMap: surface.normalMap, roughness: surface.roughness, color: sp.barkTint ?? '#ffffff' })
       mat.normalScale = new Vector2(1.1, 1.1)
       mat.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
@@ -65,9 +69,9 @@ export class TreeAssets {
         '#include <begin_vertex>',
         '#ifdef USE_INSTANCING',
         'float ph = dot(instanceMatrix[3].xyz, vec3(37.0, 17.0, 29.0));',
-        'float sw = (sin(uTime * 1.7 + ph) + 0.5 * sin(uTime * 3.1 + ph * 1.7)) * uBreeze;',
-        'transformed.x += sw * 0.045 * uv.y;',
-        'transformed.z += sw * 0.03 * uv.y * cos(ph);',
+        'float sw = (sin(uTime * 0.9 + ph) + 0.5 * sin(uTime * 1.7 + ph * 1.7)) * uBreeze;',
+        'transformed.x += sw * 0.014 * uv.y;',
+        'transformed.z += sw * 0.009 * uv.y * cos(ph);',
         '#endif'
       ].join('\n')
       const mat = new MeshStandardMaterial({ map: t, alphaTest: 0.4, side: DoubleSide, roughness: 0.72, metalness: 0 })
@@ -111,7 +115,8 @@ export class TreeAssets {
 
   dispose () {
     this.capMat.dispose()
-    for (const b of this.barks.values()) { b.mat.dispose(); b.surface.map.dispose(); b.surface.normalMap.dispose() }
+    for (const b of this.barks.values()) { b.mat.dispose() }
+    for (const x of this.surfaces.values()) { x.map.dispose(); x.normalMap.dispose() }
     for (const t of this.leafTex.values()) { t.dispose() }
     for (const m of this.leafMats.values()) { m.mat.dispose(); m.depth.dispose() }
     for (const g of this.leafGeo.values()) { g.dispose() }

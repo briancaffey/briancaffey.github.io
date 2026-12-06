@@ -1,0 +1,37 @@
+<template>
+  <style>
+    @font-face { font-family: "Bonsai Mincho"; font-weight: 600; src: local("Hiragino Mincho ProN W6"), local("HiraMinProN-W6"); }
+    @font-face { font-family: "Bonsai Serif"; font-weight: 400; src: local("Georgia"); }
+    #root { position: absolute; inset: 0; background: #14110d; color: #f3ead8; }
+    #title-stack { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: flex; flex-direction: column;
+                   align-items: center; justify-content: center; }
+    #title-row { display: flex; align-items: center; gap: 44px; }
+    #title-seal { width: 104px; height: 104px; border-radius: 16px; background: #c8402a; color: #f3ead8; display: flex;
+                  align-items: center; justify-content: center; font: 600 68px/1 "Bonsai Mincho", serif; }
+    #title-kanji { font: 600 230px/1.1 "Bonsai Mincho", serif; letter-spacing: 0.08em; margin-right: -0.08em; }
+    #title-rule { width: 120px; height: 2px; background: #c8402a; margin: 34px 0 30px; }
+    #title-name { font: 400 58px/1.2 "Bonsai Serif", serif; letter-spacing: 0.01em; }
+    #title-version { margin-top: 18px; font: 400 30px/1.2 "Bonsai Serif", serif; letter-spacing: 0.22em; text-transform: uppercase;
+                     color: #b9ae98; }
+  </style>
+  <div id="root" data-composition-id="title" data-width="1920" data-height="1080">
+    <div id="title-stack">
+      <div id="title-row">
+        <div id="title-seal" lang="ja">盆</div>
+        <div id="title-kanji" lang="ja">盆栽</div>
+      </div>
+      <div id="title-rule"></div>
+      <div id="title-name">Bonsai simulator</div>
+      <div id="title-version">Version 1.0</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // The seal and the characters are on screen from the first frame (it is the thumbnail); the rest settles around them.
+    tl.fromTo("#title-kanji", { scale: 1.05 }, { scale: 1, duration: 1.8, ease: "power2.out" }, 0);
+    tl.fromTo("#title-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: "power2.out" }, 0.45);
+    tl.fromTo("#title-name", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 0.55);
+    tl.fromTo("#title-version", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power1.out" }, 0.8);
+    window.__timelines["title"] = tl;
+  </script>
+</template>

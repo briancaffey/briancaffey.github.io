@@ -15,6 +15,8 @@ import {
   blobTexture, goboTexture, beamTexture, type Surface
 } from './textures'
 import { buildGarden, type Wind } from './garden'
+import type { TableWood } from './store'
+import type { Season } from './species'
 
 export const FLOOR = -0.8
 export const TABLE = { hx: 2.25, hz: 1.2 }
@@ -22,6 +24,8 @@ export const BASKET = { x: 1.86, z: 0.84, r: 0.24, h: 0.2 }
 /** Where the watering can stands when nobody is holding it. */
 export const CAN_REST = new Vector3(-1.84, 0, 0.86)
 export const MAX_TABLE = 3
+/** Where the tool roll lies: at the front edge of the table, nearest the kneeler. */
+export const TOOL_ROLL = new Vector3(0, 0, 0.7)
 const HALF = 5
 const CEIL = 5.2
 const BEAM = 3.6
@@ -42,8 +46,13 @@ export interface Room {
   /** Shared soft-shadow material for things that stand on a surface. */
   blob: Material
   setSun (v: number): void
+  setTableWood (wood: TableWood): void
+  /** Hang a picture in the frame on the back wall, or take it down. */
+  setWallPhoto (picture: Texture | null): void
   setBasketGlow (on: boolean): void
-  update (time: number, dt: number): void
+  setSeason (season: Season): void
+  /** Advance what moves. Returns true on the frame the deer scarer in the garden knocks. */
+  update (time: number, dt: number): boolean
   dispose (): void
 }
 
@@ -116,7 +125,7 @@ export function buildRoom (seed: number, wind: Wind): Room {
   }
   // Ceiling: cedar boards on dark battens.
   const ceilMat = std(cedar, [3, 6], { roughness: 0.8 })
-  add(new PlaneGeometry(HALF * 2, HALF * 2), ceilMat, 0, CEIL, 0, { rx: Math.PI / 2 })
+  add(new PlaneGeometry(HALF * 2 + 4, HALF * 2 + 1), ceilMat, -1.5, CEIL, 0, { rx: Math.PI / 2, cast: true })
   for (let i = -4; i <= 4; i++) { box(HALF * 2, 0.07, 0.09, beamMat, 0, CEIL - 0.035, i * 1.1) }
 
   // ------------------------------------------------------------ shoji
@@ -141,7 +150,7 @@ export function buildRoom (seed: number, wind: Wind): Room {
   for (let i = 0; i < 4; i++) { shoji(-3.3 + i * panelW, HALF - 0.05, Math.PI, seed + 20 + i) }
 
   // The veranda: boards, an eave overhead and two posts.
-  const engawa = std(cedar, [1, 6], { roughness: 0.5, color: '#8f7250' })
+  const engawa = std(cedar, [1, 6], { roughness: 0.6, color: '#6a5238' })
   add(new PlaneGeometry(1.9, 14), engawa, -HALF - 0.95, FLOOR - 0.02, 0, { rx: -Math.PI / 2 })
   const eave = std(darkWood, [1, 4], { side: DoubleSide })
   const roof = add(new PlaneGeometry(3.2, 14), eave, -HALF - 1.5, BEAM + 0.42, 0, { rx: Math.PI / 2, receive: false })
@@ -243,6 +252,31 @@ export function buildRoom (seed: number, wind: Wind): Room {
     box(0.16, -FLOOR - 0.09, 0.16, tableMat, sx * (TABLE.hx - 0.2), (FLOOR - 0.09) / 2, sz * (TABLE.hz - 0.2), true)
   }
   shade(0, FLOOR + 0.004, 0, TABLE.hx * 2 + 1.6, TABLE.hz * 2 + 1.6)
+  const woods: Record<TableWood, [string, string, number, number]> = {
+    walnut: ['#1c110b', '#4a2c1a', 22, 0.66],
+    keyaki: ['#5a2e14', '#b06e34', 13, 0.5],
+    cedar: ['#8a6a44', '#c8a070', 34, 0.7],
+    ebony: ['#090808', '#2a201a', 30, 0.38]
+  }
+  let tableWood: TableWood = 'walnut'
+
+  // A plain frame on the back wall for a photograph of one of the trees.
+  const frame = new Group()
+  frame.position.set(-0.03, 2.25, -HALF + 0.035)
+  const photoMat = keep(new MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }))
+  const photo = new Mesh(keep(new PlaneGeometry(0.78, 0.52)), photoMat)
+  photo.position.z = 0.012
+  frame.add(photo)
+  const mount = new Mesh(keep(new PlaneGeometry(0.92, 0.66)), keep(new MeshStandardMaterial({ color: '#e9e2cf', roughness: 0.95 })))
+  mount.position.z = 0.008
+  frame.add(mount)
+  for (const [w, h, x, y] of [[1.0, 0.04, 0, 0.35], [1.0, 0.04, 0, -0.35], [0.04, 0.74, 0.48, 0], [0.04, 0.74, -0.48, 0]] as const) {
+    const bar = new Mesh(keep(new BoxGeometry(w, h, 0.035)), lacquer)
+    bar.position.set(x, y, 0.012)
+    frame.add(bar)
+  }
+  frame.visible = false
+  g.add(frame)
 
   // Cushions to kneel on: squares of indigo cotton, puffed in the middle.
   const cushion = (x: number, z: number, ry: number, color: string) => {
@@ -316,9 +350,11 @@ export function buildRoom (seed: number, wind: Wind): Room {
   sun.position.set(-9.5, 4.5, -0.9)
   sun.target.position.set(0, 0.4, 0)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  // The shadow map covers the whole room, not just the table: anything it
+  // missed would be lit as if the walls were not there.
+  sun.shadow.mapSize.set(4096, 4096)
   const sc = sun.shadow.camera
-  sc.left = -3.5; sc.right = 3.5; sc.top = 3.3; sc.bottom = -2.7; sc.near = 0.5; sc.far = 20
+  sc.left = -7; sc.right = 7; sc.top = 6.5; sc.bottom = -5; sc.near = 0.5; sc.far = 24
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.014
   sun.shadow.radius = 3.5
@@ -381,8 +417,8 @@ export function buildRoom (seed: number, wind: Wind): Room {
     setSun (v: number) {
       sun.intensity = lerp(0.05, 2.7, v)
       sun.color.copy(warm).lerp(day, Math.min(1, v * 1.4))
-      hemi.intensity = lerp(0.2, 1.05, v)
-      fill.intensity = lerp(0.1, 0.5, v)
+      hemi.intensity = lerp(0.22, 1.25, v)
+      fill.intensity = lerp(0.1, 0.6, v)
       lantern.intensity = lerp(20, 2.5, v)
       lanternPaper.emissiveIntensity = lerp(2.6, 0.7, v)
       for (const m of paperMats) {
@@ -394,8 +430,33 @@ export function buildRoom (seed: number, wind: Wind): Room {
       shaftMat.opacity = lerp(0, 0.085, Math.max(0, v - 0.15) / 0.85)
       blob.opacity = lerp(0.5, 0.85, v)
     },
+    setTableWood (wood: TableWood) {
+      if (wood === tableWood) { return }
+      tableWood = wood
+      const [c1, c2, rings, rough] = woods[wood]
+      const surface = woodSurface(c1, c2, seed + 1, rings)
+      const old = [tableMat.map, tableMat.normalMap]
+      keep(surface.map); keep(surface.normalMap)
+      for (const t of [surface.map, surface.normalMap]) { t.repeat.set(1, 2.6); t.rotation = Math.PI / 2 }
+      tableMat.map = surface.map; tableMat.normalMap = surface.normalMap
+      tableMat.roughness = rough
+      tableMat.clearcoat = wood === 'ebony' ? 0.5 : wood === 'keyaki' ? 0.25 : 0.1
+      tableMat.needsUpdate = true
+      for (const t of old) { t?.dispose() }
+    },
+    setWallPhoto (picture: Texture | null) {
+      photoMat.map?.dispose()
+      photoMat.map = picture
+      photoMat.needsUpdate = true
+      frame.visible = !!picture
+    },
     setBasketGlow (on: boolean) { glow.opacity = on ? 0.8 : 0 },
-    update (time: number) {
+    setSeason (season: Season) {
+      garden.setSeason(season)
+      // What stands in the alcove vase follows the year.
+      budMat.color.set({ spring: '#f2c2d0', summer: '#7fae4a', autumn: '#d8521c', winter: '#f4f0e6' }[season])
+    },
+    update (time: number, dt: number) {
       const a = dustGeo.getAttribute('position')
       for (let i = 0; i < dustN; i++) {
         const s = dustSeed[i] as number
@@ -408,8 +469,9 @@ export function buildRoom (seed: number, wind: Wind): Room {
       tail.rotation.y = Math.sin(time * 1.7) * 0.9
       tail.rotation.z = Math.sin(time * 1.1 + 1) * 0.25
       // The leaves outside move, and so does their shadow.
-      gobo.position.z = -0.75 + Math.sin(time * 0.5) * 0.09
-      gobo.position.y = 3.3 + Math.sin(time * 0.37 + 2) * 0.05
+      gobo.position.z = -0.75 + Math.sin(time * 0.3) * 0.035
+      gobo.position.y = 3.3 + Math.sin(time * 0.23 + 2) * 0.02
+      return garden.update(time, dt)
     },
     dispose () { garden.dispose(); for (const d of disposables) { d.dispose() } }
   }

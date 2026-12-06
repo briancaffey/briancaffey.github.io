@@ -2,9 +2,11 @@
   <div
     ref="frame"
     class="bonsai"
-    :class="{ 'bonsai--full': full, 'bonsai--compact': compact }"
+    :class="{ 'bonsai--full': full, 'bonsai--compact': compact, 'bonsai--keys': s?.settings.keys }"
     :lang="lang === 'zh' ? 'zh-Hans' : lang"
     data-testid="bonsai"
+    @pointerenter="inside = true"
+    @pointerleave="inside = false"
   >
     <div ref="stage" class="bonsai__stage" />
 
@@ -22,24 +24,37 @@
         </span>
       </header>
 
-      <div class="bonsai__meters panel">
-        <template v-if="focus">
-          <div v-for="m in meters" :key="m.label" class="meter" :title="m.title">
-            <span class="meter__label">{{ m.label }}</span>
-            <span class="meter__bar"><span class="meter__fill" :style="{ width: m.value * 100 + '%', background: m.color }" /></span>
+      <div class="bonsai__left">
+        <div class="panel meters">
+          <template v-if="focus">
+            <div v-for="m in meters" :key="m.label" class="meter" :title="m.title">
+              <span class="meter__label">{{ m.label }}</span>
+              <span class="meter__bar"><span class="meter__fill" :style="{ width: m.value * 100 + '%', background: m.color }" /></span>
+            </div>
+          </template>
+          <div class="bonsai__day">
+            <span>{{ fill(L.ui.day, { n: s.day + 1 }) }}</span>
+            <button
+              v-for="x in seasons"
+              :key="x"
+              class="season"
+              :class="{ 'season--on': x === s.season }"
+              :title="L.ui.skipTo + ' ' + L.seasons[x]"
+              @click="game?.setSeason(x)"
+            >{{ L.seasons[x] }}</button>
           </div>
-        </template>
-        <div class="bonsai__day">
-          <span>{{ fill(L.ui.day, { n: s.day + 1 }) }}</span>
-          <button
-            v-for="x in seasons"
-            :key="x"
-            class="season"
-            :class="{ 'season--on': x === s.season }"
-            :title="L.ui.skipTo + ' ' + L.seasons[x]"
-            @click="game?.setSeason(x)"
-          >{{ L.seasons[x] }}</button>
         </div>
+
+        <!-- What has happened, newest last; and what the tree in focus needs. -->
+        <div class="panel feed" data-testid="bonsai-feed">
+          <p v-if="hintText" class="feed__hint">{{ hintText }}</p>
+          <transition-group name="feed" tag="ul">
+            <li v-for="e in recent" :key="e.id">{{ eventText(e) }}</li>
+          </transition-group>
+          <p v-if="!recent.length && !hintText" class="feed__none">{{ L.ui.noEvents }}</p>
+        </div>
+
+        <p v-if="hoverText" class="panel bonsai__context">{{ hoverText }}</p>
       </div>
 
       <div class="bonsai__corner">
@@ -53,25 +68,44 @@
           >{{ l.label }}</button>
         </div>
         <button class="icon" :class="{ 'icon--on': s.music }" :aria-pressed="s.music" :title="L.ui.music" @click="game?.setMusic(!s.music)">♪</button>
-        <button class="icon" :title="L.ui.photo" @click="photo">◉</button>
+        <button class="icon" :title="L.ui.photo" data-testid="bonsai-photo" @click="photo">📷</button>
         <button class="icon icon--wide" :title="full ? L.ui.close : L.ui.fullscreen" data-testid="bonsai-fullscreen" @click="toggleFull">
           <span>{{ full ? '✕' : '⤢' }}</span><i>{{ full ? L.ui.close : L.ui.fullscreen }}</i>
         </button>
       </div>
 
-      <transition name="fade">
-        <p v-if="banner" :key="banner" class="bonsai__hint panel">{{ banner }}</p>
-      </transition>
+      <!-- A diagram of the tree in focus: its structure, not its picture. -->
+      <section v-if="branchView && focus && focus.where === 'table'" class="panel branch" :class="{ 'branch--aside': menu }">
+        <h4>
+          <span>{{ L.ui.branchView }}</span>
+          <button v-if="zoom >= 0" class="branch__back" data-testid="bonsai-branch-whole" @click="zoom = -1">← {{ L.ui.wholeTree }}</button>
+          <button class="x" @click="branchView = false">✕</button>
+        </h4>
+        <canvas
+          ref="branchCanvas"
+          width="640"
+          height="720"
+          data-testid="bonsai-branch"
+          @pointermove="branchMove"
+          @pointerleave="branchLeave"
+          @click="branchClick"
+        />
+        <p class="branch__note">{{ branchNote }}</p>
+      </section>
 
       <!-- Panels open at the bottom right, clear of the trees. -->
       <transition name="fade">
-        <section v-if="menu === 'trees'" class="bonsai__pop panel">
+        <section v-if="menu === 'trees'" class="bonsai__pop bonsai__pop--wide panel">
           <h3>{{ L.ui.collection }} <small>{{ s.trees.length }} / {{ maxTrees }}</small></h3>
           <template v-for="group in groups" :key="group.where">
             <h4 v-if="group.list.length">{{ group.where === 'table' ? L.ui.onTable : L.ui.onShelf }}</h4>
             <ul class="trees">
               <li v-for="t in group.list" :key="t.id" class="tree" :class="{ 'tree--on': t.id === s.focus }">
-                <button class="tree__seal" :title="L.ui.look" @click="game?.setFocus(t.id, true)">{{ allSpecies[t.species].kanji.slice(0, 1) }}</button>
+                <button class="tree__pic" :title="L.ui.look" @click="game?.setFocus(t.id, true)">
+                  <img v-if="portraits[t.id]" :src="portraits[t.id]" alt="">
+                  <span v-else>{{ allSpecies[t.species].kanji.slice(0, 1) }}</span>
+                  <b>{{ numberOf(t.id) }}</b>
+                </button>
                 <div class="tree__body">
                   <div class="tree__name">{{ L.species[t.species].name }}</div>
                   <div class="tree__sub">{{ L.styles[t.style].name }} · {{ fill(L.ui.age, { n: t.age }) }}</div>
@@ -82,37 +116,73 @@
                 </div>
                 <div class="tree__acts">
                   <template v-if="t.where === 'table'">
+                    <button :title="L.ui.moveLeft" :disabled="t.slot === 0" @click="game?.shiftOnTable(t.id, -1)">◀</button>
+                    <button :title="L.ui.moveRight" :disabled="t.slot >= s.onTable - 1" @click="game?.shiftOnTable(t.id, 1)">▶</button>
                     <button :title="L.ui.turn" @click="game?.rotate(t.id, -0.5)">↺</button>
                     <button :title="L.ui.turn" @click="game?.rotate(t.id, 0.5)">↻</button>
                   </template>
                   <button class="tree__move" :data-testid="'bonsai-move-' + t.where" @click="game?.moveTree(t.id, t.where === 'table' ? 'shelf' : 'table')">
                     {{ t.where === 'table' ? L.ui.toShelf : L.ui.toTable }}
                   </button>
+                  <button :class="{ 'tree__open': detail === t.id }" :title="L.ui.details" :data-testid="'bonsai-info-' + t.id" @click="openDetail(t.id)">ⓘ</button>
                   <button :class="{ 'tree__sure': confirm === t.id }" :title="L.ui.giveAway" @click="giveAway(t.id)">{{ confirm === t.id ? L.ui.sure : '✕' }}</button>
+                </div>
+                <div v-if="detail === t.id && info" class="tree__info">
+                  <p>{{ L.species[t.species].blurb }}</p>
+                  <p><i>{{ L.styles[t.style].name }}: {{ L.styles[t.style].note }}</i></p>
+                  <dl>
+                    <div><dt>{{ L.ui.height }}</dt><dd>{{ fill(L.ui.cm, { n: info.height.toFixed(0) }) }}</dd></div>
+                    <div><dt>{{ L.ui.spread }}</dt><dd>{{ fill(L.ui.cm, { n: info.spread.toFixed(0) }) }}</dd></div>
+                    <div><dt>{{ L.ui.trunk }}</dt><dd>{{ fill(L.ui.cm, { n: info.girth.toFixed(1) }) }}</dd></div>
+                    <div><dt>{{ L.ui.shoots }}</dt><dd>{{ info.shoots }}</dd></div>
+                    <div><dt>{{ L.ui.leaves }}</dt><dd>{{ info.leaves }}</dd></div>
+                    <div><dt>{{ L.ui.newGrowth }}</dt><dd>{{ info.young }}</dd></div>
+                    <div><dt>{{ L.ui.deadwood }}</dt><dd>{{ info.deadwood }}</dd></div>
+                    <div><dt>{{ L.ui.potShape }}</dt><dd>{{ L.shapes[info.shape] }}</dd></div>
+                    <div><dt>{{ L.ui.balance }}</dt><dd>{{ t.tied ? L.ui.wiredIn : t.loose ? L.ui.leaning : L.ui.stable }}</dd></div>
+                    <div><dt>{{ L.ui.weeds }}</dt><dd>{{ t.weeds }}</dd></div>
+                    <div><dt>{{ L.ui.cuts }}</dt><dd>{{ t.cuts }}</dd></div>
+                    <div><dt>{{ L.ui.seed }}</dt><dd>{{ info.seed }}</dd></div>
+                  </dl>
+                  <button class="btnb btnb--quiet" :data-testid="'bonsai-roots-' + t.id" @click="game?.setGlass(t.id, !t.glass)">{{ t.glass ? L.ui.hideRoots : L.ui.seeRoots }}</button>
                 </div>
               </li>
             </ul>
           </template>
+
           <h3>{{ L.ui.grow }}</h3>
-          <div class="pop__row">
+          <div class="pick">
             <button
               v-for="id in speciesOrder"
               :key="id"
-              class="chipb"
-              :class="{ 'chipb--on': id === speciesPick }"
+              class="pick__card"
+              :class="{ 'pick__card--on': id === speciesPick }"
               :data-testid="'bonsai-species-' + id"
-              @click="speciesPick = id"
+              @click="choose(id)"
             >
-              <span class="chipb__k">{{ allSpecies[id].kanji.slice(0, 1) }}</span>{{ L.species[id].name }}
+              <img v-if="cards[id]" :src="cards[id]" alt="">
+              <span v-else class="pick__wait">{{ allSpecies[id].kanji.slice(0, 1) }}</span>
+              <em>{{ L.species[id].name }}</em>
             </button>
           </div>
-          <label class="pop__label">{{ L.ui.style }}
-            <select v-model="stylePick" class="pop__select">
-              <option value="random">{{ L.ui.letDecide }}</option>
-              <option v-for="id in styleOrder" :key="id" :value="id">{{ L.styles[id].name }}{{ lang === 'en' ? ' · ' + allStyles[id].kanji : '' }}</option>
-            </select>
-          </label>
-          <button class="btnb" :disabled="s.trees.length >= maxTrees" data-testid="bonsai-new" @click="grow">✦ {{ L.ui.grow }}</button>
+          <div class="candidate">
+            <div class="candidate__pic">
+              <img v-if="candidate" :src="candidate" alt="" data-testid="bonsai-candidate">
+              <span v-else class="pick__wait">{{ allSpecies[speciesPick].kanji.slice(0, 1) }}</span>
+            </div>
+            <div class="candidate__side">
+              <strong>{{ L.species[speciesPick].name }}</strong>
+              <span>{{ L.styles[candidateStyle].name }}{{ lang === 'en' ? ' · ' + allStyles[candidateStyle].kanji : '' }}</span>
+              <label class="pop__label pop__label--stack">{{ L.ui.style }}
+                <select v-model="stylePick" class="pop__select" @change="reroll(false)">
+                  <option value="random">{{ L.ui.letDecide }}</option>
+                  <option v-for="id in styleOrder" :key="id" :value="id">{{ L.styles[id].name }}{{ lang === 'en' ? ' · ' + allStyles[id].kanji : '' }}</option>
+                </select>
+              </label>
+              <button class="btnb btnb--quiet" data-testid="bonsai-another" @click="reroll(true)">🎲 {{ L.ui.another }}</button>
+              <button class="btnb" :disabled="s.trees.length >= maxTrees" data-testid="bonsai-new" @click="grow">✦ {{ L.ui.growThis }}</button>
+            </div>
+          </div>
         </section>
       </transition>
 
@@ -151,14 +221,28 @@
               <button v-for="sp in speeds" :key="sp" :class="{ 'seg--on': s.speed === sp }" @click="game?.setSpeed(sp)">{{ sp ? sp + '×' : L.ui.pause }}</button>
             </div>
           </div>
+          <div class="pop__label">{{ L.ui.tableWood }}
+            <div class="seg">
+              <button v-for="w in woods" :key="w" :class="{ 'seg--on': s.settings.tableWood === w }" :data-testid="'bonsai-wood-' + w" @click="game?.setSettings({ tableWood: w })">{{ L.woods[w] }}</button>
+            </div>
+          </div>
+          <div class="pop__label">{{ L.ui.snap }}
+            <div class="seg">
+              <button :class="{ 'seg--on': s.settings.snap === 0 }" @click="game?.setSettings({ snap: 0 })">{{ L.ui.snapOff }}</button>
+              <button :class="{ 'seg--on': s.settings.snap === 1 }" @click="game?.setSettings({ snap: 1 })">{{ L.ui.snapSmall }}</button>
+              <button :class="{ 'seg--on': s.settings.snap === 2 }" data-testid="bonsai-snap-wide" @click="game?.setSettings({ snap: 2 })">{{ L.ui.snapWide }}</button>
+            </div>
+          </div>
           <label class="pop__check" :title="L.ui.pruneGuideTip"><input type="checkbox" :checked="s.settings.guide" @change="game?.setSettings({ guide: checked($event) })"> {{ L.ui.pruneGuide }}</label>
           <p v-if="s.settings.guide" class="pop__tip">{{ L.ui.pruneGuideTip }}</p>
           <label class="pop__check"><input type="checkbox" :checked="s.settings.waterAnim" @change="game?.setSettings({ waterAnim: checked($event) })"> {{ L.ui.waterAnim }}</label>
           <label class="pop__check"><input type="checkbox" :checked="s.settings.waterSound" @change="game?.setSettings({ waterSound: checked($event) })"> {{ L.ui.waterSound }}</label>
           <label class="pop__check"><input type="checkbox" :checked="s.settings.showCan" @change="game?.setSettings({ showCan: checked($event) })"> {{ L.ui.showCan }}</label>
+          <label class="pop__check"><input type="checkbox" :checked="s.settings.keys" @change="game?.setSettings({ keys: checked($event) })"> {{ L.ui.showKeys }}</label>
           <label class="pop__label">{{ L.ui.volume }}
             <input v-model.number="volume" type="range" min="0" max="1" step="0.01" @input="game?.audio.setSfxVolume(volume)">
           </label>
+          <p class="pop__tip">{{ s.kept ? L.ui.savedKept : L.ui.saved }} · {{ fill(L.ui.version, { v: version }) }}</p>
         </section>
       </transition>
 
@@ -172,35 +256,58 @@
           <p class="verdict" :class="{ 'verdict--bad': troubled > 0 }">
             {{ troubled ? fill(L.ui.someBad, { n: troubled, m: rows.length }) : L.ui.allGood }}
           </p>
-          <table class="stats">
-            <thead>
-              <tr>
-                <th>{{ L.ui.tree }}</th><th>{{ L.ui.soil }}</th><th>{{ L.ui.food }}</th><th>{{ L.ui.health }}</th>
-                <th v-for="x in seasons" :key="x" class="stats__s">{{ L.seasons[x].slice(0, lang === 'en' ? 2 : 1) }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in rows" :key="r.t.id" :class="{ 'stats--on': r.t.id === s.focus }" @click="game?.setFocus(r.t.id, false)">
-                <td>
-                  <b>{{ L.species[r.t.species].name }}</b>
-                  <small>{{ r.o ? fill(L.ui.perYear, { w: r.o.waterings, f: r.o.feedings }) : '' }}</small>
-                </td>
-                <td>
-                  <span class="mini"><i :style="{ width: Math.min(1, r.t.moisture) * 100 + '%', background: '#78b4d6' }" /></span>
-                  <small>{{ L.ui.driesIn }} {{ fill(L.ui.age, { n: r.t.dryIn.toFixed(0) }) }}</small>
-                </td>
-                <td><span class="mini"><i :style="{ width: Math.min(1, r.t.nutrients) * 100 + '%', background: r.t.nutrients > 1.15 ? '#d06a4c' : '#c9a45c' }" /></span></td>
-                <td>{{ Math.round(r.t.health * 100) }}%</td>
-                <td v-for="(v, i) in (r.o ? r.o.seasons : [])" :key="i" class="stats__s">
-                  <span class="dot" :class="'dot--' + v" :title="L.seasons[seasons[i] as Season] + ': ' + L.verdict[v]" />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p class="legend">
-            <span v-for="v in verdicts" :key="v"><span class="dot" :class="'dot--' + v" /> {{ L.verdict[v] }}</span>
-          </p>
+          <article v-for="r in rows" :key="r.t.id" class="stat" :class="{ 'stat--on': r.t.id === s.focus }" @click="game?.setFocus(r.t.id, false)">
+            <header>
+              <strong>{{ L.species[r.t.species].name }}</strong>
+              <span>{{ r.t.where === 'table' ? L.ui.onTable : L.ui.onShelf }}</span>
+            </header>
+            <div class="stat__grid">
+              <div>
+                <label>{{ L.ui.soil }}<b>{{ pct(r.t.moisture) }}</b></label>
+                <span class="mini"><i :style="{ width: Math.min(1, r.t.moisture) * 100 + '%', background: '#78b4d6' }" /></span>
+                <small>{{ fill(L.ui.driesIn, { n: r.t.dryIn.toFixed(0) }) }}</small>
+              </div>
+              <div>
+                <label>{{ L.ui.food }}<b>{{ pct(r.t.nutrients) }}</b></label>
+                <span class="mini"><i :style="{ width: Math.min(1, r.t.nutrients) * 100 + '%', background: r.t.nutrients > 1.15 ? '#d06a4c' : '#c9a45c' }" /></span>
+              </div>
+              <div>
+                <label>{{ L.ui.health }}<b>{{ pct(r.t.health) }}</b></label>
+                <span class="mini"><i :style="{ width: r.t.health * 100 + '%', background: '#86b85e' }" /></span>
+              </div>
+              <div>
+                <label>{{ L.ui.pot }}<b>{{ pct(r.t.fill) }}</b></label>
+                <span class="mini"><i :style="{ width: Math.min(1, r.t.fill) * 100 + '%', background: '#d08a5c' }" /></span>
+              </div>
+            </div>
+            <div v-if="r.o" class="stat__year">
+              <span v-for="(v, i) in r.o.seasons" :key="i" class="pill" :class="'pill--' + v">
+                <i>{{ L.seasons[seasons[i] as Season] }}</i>{{ L.verdict[v] }}
+              </span>
+            </div>
+            <small v-if="r.o" class="stat__note">{{ fill(L.ui.perYear, { w: r.o.waterings, f: r.o.feedings }) }}</small>
+          </article>
           <p class="pop__tip">{{ L.ui.statsNote }} {{ scheduleText }}</p>
+        </section>
+      </transition>
+
+      <transition name="fade">
+        <section v-if="menu === 'photos'" class="bonsai__pop bonsai__pop--wide panel" data-testid="bonsai-photos">
+          <h3>{{ L.ui.photoBook }} <small>{{ photos.length }}</small></h3>
+          <p v-if="!photos.length" class="pop__tip">{{ L.ui.noPhotos }}</p>
+          <div class="album">
+            <figure v-for="p in photos" :key="p.id" :class="{ 'album--hung': p.id === s.wallPhoto }">
+              <img :src="p.url" alt="">
+              <figcaption>
+                <span>{{ fill(L.ui.day, { n: p.day + 1 }) }}{{ p.id === s.wallPhoto ? ' · ' + L.ui.hung : '' }}</span>
+                <span class="album__acts">
+                  <button :data-testid="'bonsai-hang'" @click="game?.hangPhoto(p.id === s.wallPhoto ? -1 : p.id)">{{ p.id === s.wallPhoto ? L.ui.takeDown : L.ui.hang }}</button>
+                  <button @click="download(p)">{{ L.ui.download }}</button>
+                  <button @click="removePhoto(p.id)">{{ L.ui.remove }}</button>
+                </span>
+              </figcaption>
+            </figure>
+          </div>
         </section>
       </transition>
 
@@ -211,34 +318,66 @@
             <h4>{{ sec.h }}</h4>
             <ul><li v-for="it in sec.items" :key="it">{{ it }}</li></ul>
           </template>
-          <template v-if="focus">
-            <h4>{{ L.species[focus.species].name }}</h4>
-            <p>{{ L.species[focus.species].blurb }}</p>
-            <p><i>{{ L.styles[focus.style].name }}: {{ L.styles[focus.style].note }}</i></p>
-          </template>
+          <h4>{{ L.ui.keys }}</h4>
+          <dl class="keys">
+            <div v-for="k in L.keys" :key="k[0]"><dt>{{ k[0] }}</dt><dd>{{ k[1] }}</dd></div>
+          </dl>
         </section>
       </transition>
 
       <div class="bonsai__bar">
-        <nav class="dock panel">
-          <button class="dock__b" :class="{ 'dock__b--on': view === 'table' }" @click="lookAt('table')"><span>▭</span>{{ L.ui.table }}</button>
-          <button class="dock__b" :class="{ 'dock__b--on': view === 'shelf' }" data-testid="bonsai-shelf" @click="lookAt('shelf')"><span>☰</span>{{ L.ui.shelf }}</button>
-        </nav>
-        <nav class="dock panel">
-          <button class="dock__b" :disabled="!focus" data-testid="bonsai-water" @click="game?.water()"><span>💧</span>{{ L.ui.doWater }}</button>
-          <button class="dock__b" :disabled="!focus" @click="game?.feed()"><span>🌰</span>{{ L.ui.feed }}</button>
-          <button class="dock__b" :disabled="!s.clippings" data-testid="bonsai-sweep" @click="game?.sweep()"><span>🧺</span>{{ L.ui.sweep }}<b v-if="s.clippings">{{ s.clippings }}</b></button>
-          <button class="dock__b" :disabled="!s.canUndo" data-testid="bonsai-undo" @click="game?.undo()"><span>↶</span>{{ L.ui.undo }}</button>
-        </nav>
+        <div class="bar__left">
+          <!-- One chip a tree: the number is its key. -->
+          <nav class="strip">
+            <button
+              v-for="(t, i) in ordered"
+              :key="t.id"
+              class="strip__b"
+              :class="{ 'strip__b--on': t.id === s.focus, 'strip__b--shelf': t.where === 'shelf' }"
+              :title="L.species[t.species].name"
+              @click="game?.setFocus(t.id, true)"
+            ><b>{{ i + 1 }}</b>{{ allSpecies[t.species].kanji.slice(0, 1) }}</button>
+          </nav>
+          <nav class="dock panel">
+            <button class="dock__b" @click="lookAt('table')"><span>▭</span>{{ L.ui.table }}<kbd>A</kbd></button>
+            <button class="dock__b" data-testid="bonsai-shelf" @click="lookAt('shelf')"><span>☰</span>{{ L.ui.shelf }}<kbd>S</kbd></button>
+            <button class="dock__b" @click="lookAt('garden')"><span>🎋</span>{{ L.ui.garden }}<kbd>D</kbd></button>
+          </nav>
+        </div>
+
+        <div class="bar__mid">
+          <nav class="dock panel tools">
+            <button
+              v-for="(id, i) in toolOrder"
+              :key="id"
+              class="dock__b"
+              :class="{ 'dock__b--on': s.settings.tool === id }"
+              :title="L.tools[id].use"
+              :data-testid="'bonsai-tool-' + id"
+              @click="game?.setTool(id)"
+            >
+              <!-- eslint-disable-next-line vue/no-v-html -- fixed drawings defined in this file -->
+              <span class="glyph" v-html="toolGlyph[id]" />{{ L.tools[id].name }}<kbd>{{ toolKeys[i] }}</kbd>
+            </button>
+            <span class="dock__sep" />
+            <button class="dock__b" :class="{ 'dock__b--on': branchView }" :title="L.ui.branchView" data-testid="bonsai-branch-toggle" @click="branchView = !branchView"><span>𐂷</span>{{ L.ui.branchView }}<kbd>B</kbd></button>
+          </nav>
+          <nav class="dock panel">
+            <button class="dock__b" :disabled="!focus" data-testid="bonsai-water" @click="game?.water()"><span>💧</span>{{ L.ui.doWater }}</button>
+            <button class="dock__b" :disabled="!focus" @click="game?.feed()"><span>🌰</span>{{ L.ui.feed }}</button>
+            <button class="dock__b" :disabled="!s.clippings" data-testid="bonsai-sweep" @click="game?.sweep()"><span>🧺</span>{{ L.ui.sweep }}<b v-if="s.clippings">{{ s.clippings }}</b></button>
+            <button class="dock__b" :disabled="!s.canUndo" data-testid="bonsai-undo" @click="game?.undo()"><span>↶</span>{{ L.ui.undo }}<kbd>Z</kbd></button>
+          </nav>
+        </div>
+
         <nav class="dock panel">
           <button class="dock__b" :class="{ 'dock__b--on': menu === 'trees' }" data-testid="bonsai-tree" @click="toggle('trees')"><span>🌱</span>{{ L.ui.trees }}</button>
           <button class="dock__b" :class="{ 'dock__b--on': menu === 'care' }" data-testid="bonsai-care" @click="toggle('care')"><span>☀</span>{{ L.ui.care }}</button>
           <button class="dock__b" :class="{ 'dock__b--on': menu === 'stats' }" data-testid="bonsai-stats-tab" @click="toggle('stats')"><span>▤</span>{{ L.ui.stats }}</button>
+          <button class="dock__b" :class="{ 'dock__b--on': menu === 'photos' }" data-testid="bonsai-photos-tab" @click="toggle('photos')"><span>🖼</span>{{ L.ui.photos }}</button>
           <button class="dock__b" :class="{ 'dock__b--on': menu === 'guide' }" @click="toggle('guide')"><span>?</span>{{ L.ui.guide }}</button>
         </nav>
       </div>
-
-      <p class="bonsai__tally">{{ s.cuts }} {{ L.ui.cuts }} · {{ s.tidied }} {{ L.ui.tidied }}</p>
     </template>
   </div>
 </template>
@@ -246,30 +385,43 @@
 <script setup lang="ts">
 import { SPECIES, STYLES, SPECIES_ORDER, STYLE_ORDER, SEASONS, type SpeciesId, type StyleId, type Season } from '~/lib/bonsai/species'
 import { STRINGS, LANGS, fill, type Lang } from '~/lib/bonsai/i18n'
-import type { BonsaiGame, GameState, TreeInfo } from '~/lib/bonsai/game'
-import type { Outlook, Verdict } from '~/lib/bonsai/care'
+import type { BonsaiGame, GameState, TreeInfo, Event as FeedEvent } from '~/lib/bonsai/game'
+import type { Outlook } from '~/lib/bonsai/care'
+import type { ToolId, TableWood } from '~/lib/bonsai/store'
 
-type Menu = '' | 'trees' | 'care' | 'stats' | 'guide'
+type Menu = '' | 'trees' | 'care' | 'stats' | 'photos' | 'guide'
+interface Shot { id: number, day: number, url: string, blob: Blob }
 
 const frame = ref<HTMLElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
+const branchCanvas = ref<HTMLCanvasElement | null>(null)
 const ready = ref(false)
 const failed = ref(false)
 const full = ref(false)
 const compact = ref(false)
+const inside = ref(false)
 const menu = ref<Menu>('')
-const view = ref<'table' | 'shelf'>('table')
 const lang = ref<Lang>('en')
 const speciesPick = ref<SpeciesId>('maple')
 const stylePick = ref<StyleId | 'random'>('random')
+const seedPick = ref(Math.floor(Math.random() * 1e9))
+const candidate = ref('')
+const candidateStyle = ref<StyleId>('moyogi')
+const cards = ref<Partial<Record<SpeciesId, string>>>({})
+const portraits = ref<Record<number, string>>({})
 const scope = ref<'table' | 'all'>('all')
 const confirm = ref(-1)
+const detail = ref(-1)
+const info = ref<ReturnType<BonsaiGame['info']>>(null)
+const branchView = ref(false)
+const photos = ref<Shot[]>([])
 const volume = ref(0.8)
 const s = ref<GameState | null>(null)
 const outlooks = ref<Record<number, Outlook>>({})
 // Not reactive: Vue must not wrap the scene graph in proxies.
 let game: BonsaiGame | null = null
 let outlookAt = 0
+let version = '1.0'
 
 const allSpecies = SPECIES
 const allStyles = STYLES
@@ -279,11 +431,29 @@ const seasons = SEASONS
 const langs = LANGS
 const maxTrees = 9
 const speeds = [0, 1, 5, 20, 60]
-const verdicts: Verdict[] = ['ok', 'dry', 'wet', 'hungry', 'rich']
+const woods: TableWood[] = ['walnut', 'keyaki', 'cedar', 'ebony']
+const toolOrder: ToolId[] = ['shears', 'cutter', 'saw', 'tweezers', 'wire']
+const toolKeys = ['Q', 'W', 'E', 'R', 'T']
+// Small line drawings of each tool, so the bar reads at a glance.
+const svg = (d: string) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
+const toolGlyph: Record<ToolId, string> = {
+  shears: svg('<path d="M12 3l-2 9M12 3l2 9"/><ellipse cx="8.5" cy="17" rx="2.6" ry="4"/><ellipse cx="15.5" cy="17" rx="2.6" ry="4"/>'),
+  cutter: svg('<path d="M9 3c-1 3 0 5 3 6c3-1 4-3 3-6M12 9l-4 12M12 9l4 12"/>'),
+  saw: svg('<path d="M4 15l12-11l2 2l-11 12z"/><path d="M5 16l-2 5l5-2M9 7l1.5 1.5M11.5 5l1.5 1.5"/>'),
+  tweezers: svg('<path d="M12 3l-3 14l3 4l3-4z"/><path d="M12 3v10"/>'),
+  wire: svg('<path d="M5 19c0-6 3-7 5-7s2-3 0-3s-2 3 1 3s6-2 8-7"/>')
+}
 
 const L = computed(() => STRINGS[lang.value])
 const focus = computed<TreeInfo | null>(() => s.value?.trees.find(t => t.id === s.value?.focus) ?? null)
-const sorted = computed(() => [...(s.value?.trees ?? [])].sort((a, b) => (a.where === 'table' ? 0 : 1) - (b.where === 'table' ? 0 : 1) || a.id - b.id))
+/** The table from left to right, then the shelf: the order the number keys use. */
+const ordered = computed(() => {
+  const all = s.value?.trees ?? []
+  return [...all.filter(t => t.where === 'table').sort((a, b) => a.slot - b.slot), ...all.filter(t => t.where === 'shelf').sort((a, b) => a.slot - b.slot)]
+})
+const groups = computed(() => (['table', 'shelf'] as const).map(where => ({ where, list: ordered.value.filter(t => t.where === where) })))
+const numberOf = (id: number) => ordered.value.findIndex(t => t.id === id) + 1
+const pct = (v: number) => Math.round(v * 100) + '%'
 
 const meters = computed(() => {
   const v = focus.value
@@ -297,30 +467,37 @@ const meters = computed(() => {
   ]
 })
 
-/** One line at the top: what just happened, what the pointer is over, or what the tree needs. */
-const banner = computed(() => {
-  const v = s.value
-  if (!v || menu.value === 'guide') { return '' }
+const named = (args?: Record<string, string | number>) => {
+  const out = { ...args }
   const t = L.value
-  if (v.note) { return fill(t.note[v.note.key as keyof typeof t.note] ?? '', v.note.args) }
-  if (v.hover) {
-    if (v.hover.kind === 'cut') { return v.hover.share >= 0.01 ? fill(t.hover.cut, { pct: Math.round(v.hover.share * 100) }) : '' }
-    return t.hover[v.hover.kind]
+  if (typeof out.species === 'string') { out.species = t.species[out.species as SpeciesId]?.name ?? out.species }
+  if (typeof out.season === 'string') { out.season = t.seasons[out.season as Season] ?? out.season }
+  return out
+}
+const eventText = (e: FeedEvent) => fill(L.value.event[e.key as keyof typeof L.value.event] ?? e.key, named(e.args))
+const recent = computed(() => (s.value?.events ?? []).slice(-4))
+const hintText = computed(() => {
+  const v = s.value
+  if (!v) { return '' }
+  if (!v.trees.some(x => x.where === 'table')) { return L.value.ui.empty }
+  return v.hint ? fill(L.value.hint[v.hint.key as keyof typeof L.value.hint] ?? '', named(v.hint.args)) : ''
+})
+/** One line about whatever the pointer is over. */
+const hoverText = computed(() => {
+  const h = s.value?.hover
+  if (!h) { return '' }
+  const t = L.value.hover
+  if (h.kind === 'cut') {
+    if (h.look) { return t.look }
+    if (h.saw > 0) { return fill(t.saw, { pct: Math.round(h.saw * 100) }) }
+    if (!h.ok) { return t.cutNo }
+    return h.share >= 0.01 ? fill(t.cut, { pct: Math.round(h.share * 100) }) : ''
   }
-  if (!v.trees.some(x => x.where === 'table')) { return t.ui.empty }
-  if (v.hint) {
-    const args = { ...v.hint.args }
-    if (typeof args.species === 'string') { args.species = t.species[args.species as SpeciesId].name }
-    return fill(t.hint[v.hint.key as keyof typeof t.hint] ?? '', args)
-  }
-  return ''
+  if (h.kind === 'tool') { return fill(t.tool, { tool: L.value.tools[h.tool].name }) }
+  return t[h.kind]
 })
 
-const rows = computed(() => {
-  const list = sorted.value.filter(t => scope.value === 'all' || t.where === 'table')
-  return list.map(t => ({ t, o: outlooks.value[t.id] }))
-})
-const groups = computed(() => (['table', 'shelf'] as const).map(where => ({ where, list: sorted.value.filter(t => t.where === where) })))
+const rows = computed(() => ordered.value.filter(t => scope.value === 'all' || t.where === 'table').map(t => ({ t, o: outlooks.value[t.id] })))
 const troubled = computed(() => rows.value.filter(r => r.o && r.o.seasons.some(v => v !== 'ok')).length)
 const scheduleText = computed(() => {
   const v = s.value
@@ -337,6 +514,8 @@ function toggle (m: Menu) {
   menu.value = menu.value === m ? '' : m
   confirm.value = -1
   if (menu.value === 'stats') { refreshOutlooks(true) }
+  if (menu.value === 'photos') { void loadPhotos() }
+  if (menu.value === 'trees') { fillCards(); reroll(false); refreshPortraits() }
 }
 
 function refreshOutlooks (force = false) {
@@ -351,10 +530,56 @@ function setLang (l: Lang) {
   try { localStorage.setItem('bonsai-lang', l) } catch { /* not remembered */ }
 }
 
+// ------------------------------------------------------------ choosing a tree
+
+/** A picture for each species, drawn once, a tree at a time. */
+function fillCards () {
+  if (!game) { return }
+  speciesOrder.forEach((id, i) => {
+    if (cards.value[id]) { return }
+    const seed = 4200 + i * 97
+    void game?.preview(id, game.styleFor(id, 'random', seed), seed).then((url) => { cards.value = { ...cards.value, [id]: url } })
+  })
+}
+
+function choose (id: SpeciesId) {
+  speciesPick.value = id
+  reroll(true)
+}
+
+/** Show a tree that could be grown: a new seed, or the same seed in another style. */
+function reroll (newSeed: boolean) {
+  if (!game) { return }
+  if (newSeed) { seedPick.value = Math.floor(Math.random() * 1e9) }
+  const species = speciesPick.value; const seed = seedPick.value
+  const style = game.styleFor(species, stylePick.value, seed)
+  candidateStyle.value = style
+  candidate.value = ''
+  void game.preview(species, style, seed).then((url) => {
+    if (species === speciesPick.value && seed === seedPick.value) { candidate.value = url }
+  })
+}
+
 function grow () {
-  game?.audio.start()
-  game?.audio.click()
-  if (game?.addTree({ species: speciesPick.value, style: stylePick.value })) { view.value = 'table' }
+  if (!game) { return }
+  game.audio.start(); game.audio.click()
+  if (game.addTree({ species: speciesPick.value, style: candidateStyle.value, seed: seedPick.value })) { reroll(true) }
+}
+
+const stamps: Record<number, string> = {}
+/** Redraw the picture of any tree in the collection that has changed. */
+function refreshPortraits () {
+  if (!game || menu.value !== 'trees') { return }
+  for (const t of s.value?.trees ?? []) {
+    if (stamps[t.id] === t.stamp) { continue }
+    stamps[t.id] = t.stamp
+    void game.portrait(t.id, t.stamp).then((url) => { if (url) { portraits.value = { ...portraits.value, [t.id]: url } } })
+  }
+}
+
+function openDetail (id: number) {
+  detail.value = detail.value === id ? -1 : id
+  info.value = detail.value >= 0 && game ? game.info(id) : null
 }
 
 function giveAway (id: number) {
@@ -363,18 +588,214 @@ function giveAway (id: number) {
   game?.removeTree(id)
 }
 
-function lookAt (v: 'table' | 'shelf') {
-  view.value = v
-  if (v === 'table') { game?.frameAll(true) } else { game?.viewShelf() }
+function lookAt (v: 'table' | 'shelf' | 'garden') {
+  if (v === 'table') { game?.frameAll(true) } else if (v === 'shelf') { game?.viewShelf() } else { game?.viewGarden() }
 }
 
-function photo () {
+// ------------------------------------------------------------ photographs
+
+async function loadPhotos () {
+  const { listPhotos } = await import('~/lib/bonsai/store')
+  const list = await listPhotos()
+  for (const p of photos.value) { URL.revokeObjectURL(p.url) }
+  photos.value = list.reverse().map(p => ({ id: p.id, day: p.day, blob: p.blob, url: URL.createObjectURL(p.blob) }))
+}
+
+async function photo () {
   if (!game) { return }
+  await game.takePhoto()
+  if (menu.value === 'photos') { await loadPhotos() }
+}
+
+function download (p: Shot) {
   const a = document.createElement('a')
-  a.href = game.photo()
-  a.download = 'bonsai.png'
+  a.href = p.url
+  a.download = `bonsai-day-${p.day + 1}.jpg`
   a.click()
 }
+
+async function removePhoto (id: number) {
+  const { deletePhoto } = await import('~/lib/bonsai/store')
+  if (s.value?.wallPhoto === id) { await game?.hangPhoto(-1) }
+  await deletePhoto(id)
+  await loadPhotos()
+}
+
+// ------------------------------------------------------------ the branch view
+
+/** One segment of the diagram: eight numbers, as the game hands them over. */
+const N = 8
+let all: Float64Array = new Float64Array(0)
+let part: Float64Array = new Float64Array(0)
+let fit = { s: 1, ox: 0, oy: 0 }
+/** The limb the view is zoomed in on, by the id of its first node; -1 for the whole tree. */
+const zoom = ref(-1)
+const branchNote = ref('')
+let aimAt: { node: number, limb: number, t: number, base: boolean } | null = null
+let lit = new Set<number>()
+let litFor = -2
+let branchTimer = 0
+
+function bounds (d: Float64Array) {
+  let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity
+  for (let i = 0; i < d.length; i += N) {
+    x0 = Math.min(x0, d[i] as number, d[i + 2] as number); x1 = Math.max(x1, d[i] as number, d[i + 2] as number)
+    y0 = Math.min(y0, d[i + 1] as number, d[i + 3] as number); y1 = Math.max(y1, d[i + 1] as number, d[i + 3] as number)
+  }
+  return { x0, x1, y0, y1 }
+}
+
+function drawBranches () {
+  const c = branchCanvas.value
+  const f = focus.value
+  if (!c || !game || !f) { return }
+  all = game.diagram(f.id)
+  part = zoom.value >= 0 ? game.diagram(f.id, zoom.value) : all
+  // The limb in view may have been cut away, or grown over: go back to the whole tree.
+  if (zoom.value >= 0 && !part.length) { zoom.value = -1; part = all }
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D
+  const W = c.width; const H = c.height
+  ctx.clearRect(0, 0, W, H)
+  if (!part.length) { return }
+  const b = bounds(part)
+  const pad = 46
+  const sc = Math.min((W - pad * 2) / Math.max(0.02, b.x1 - b.x0), (H - pad * 2) / Math.max(0.02, b.y1 - b.y0))
+  fit = { s: sc, ox: W / 2 - (b.x0 + b.x1) / 2 * sc, oy: H / 2 + (b.y0 + b.y1) / 2 * sc }
+  const X = (v: number) => fit.ox + v * sc; const Y = (v: number) => fit.oy - v * sc
+
+  // What would come away at the place the pointer is on.
+  const want = aimAt ? (zoom.value < 0 && aimAt.limb >= 0 ? game.limbOf(f.id, aimAt.node) : aimAt.node) : -1
+  if (want !== litFor) {
+    litFor = want
+    lit = new Set()
+    if (want >= 0) { const sub = game.diagram(f.id, want); for (let i = 0; i < sub.length; i += N) { lit.add(sub[i + 6] as number) } }
+  }
+
+  ctx.lineCap = 'round'
+  for (let i = 0; i < part.length; i += N) {
+    const flags = part[i + 5] as number
+    const on = lit.has(part[i + 6] as number)
+    ctx.strokeStyle = on ? '#ff7a45' : flags & 2 ? 'rgba(190,190,196,0.8)' : flags & 4 ? '#7cc8ff' : '#f3ead8'
+    ctx.lineWidth = Math.max(1.6, Math.min(26, (part[i + 4] as number) * 2 * sc))
+    ctx.beginPath(); ctx.moveTo(X(part[i] as number), Y(part[i + 1] as number)); ctx.lineTo(X(part[i + 2] as number), Y(part[i + 3] as number)); ctx.stroke()
+  }
+  // Foliage as dots, forks as rings: the places a cut can snap to.
+  for (let i = 0; i < part.length; i += N) {
+    const flags = part[i + 5] as number
+    if (flags & 1) {
+      ctx.fillStyle = lit.has(part[i + 6] as number) ? '#ffb48a' : '#86b85e'
+      ctx.beginPath(); ctx.arc(X(part[i + 2] as number), Y(part[i + 3] as number), 3.2, 0, Math.PI * 2); ctx.fill()
+    }
+    if (flags & 8 && zoom.value >= 0) {
+      ctx.strokeStyle = 'rgba(255,217,160,0.55)'; ctx.lineWidth = 1.5
+      ctx.beginPath(); ctx.arc(X(part[i] as number), Y(part[i + 1] as number), 5, 0, Math.PI * 2); ctx.stroke()
+    }
+  }
+  // Where the cut would fall.
+  if (aimAt && zoom.value >= 0) {
+    for (let i = 0; i < part.length; i += N) {
+      if (part[i + 6] !== aimAt.node) { continue }
+      const ax = X(part[i] as number); const ay = Y(part[i + 1] as number); const bx = X(part[i + 2] as number); const by = Y(part[i + 3] as number)
+      const px = ax + (bx - ax) * aimAt.t; const py = ay + (by - ay) * aimAt.t
+      const len = Math.hypot(bx - ax, by - ay) || 1
+      const nx = -(by - ay) / len; const ny = (bx - ax) / len
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3
+      ctx.beginPath(); ctx.moveTo(px - nx * 16, py - ny * 16); ctx.lineTo(px + nx * 16, py + ny * 16); ctx.stroke()
+      if (aimAt.base) { ctx.strokeStyle = '#ffd9a0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, 11, 0, Math.PI * 2); ctx.stroke() }
+    }
+  }
+  // Zoomed in: a small map of the whole tree, with this limb marked on it.
+  if (zoom.value >= 0) {
+    const mb = bounds(all)
+    const mw = 150; const mh = 170
+    const ms = Math.min((mw - 16) / Math.max(0.02, mb.x1 - mb.x0), (mh - 16) / Math.max(0.02, mb.y1 - mb.y0))
+    const mx = 10 + mw / 2 - (mb.x0 + mb.x1) / 2 * ms; const my = H - 10 - mh / 2 + (mb.y0 + mb.y1) / 2 * ms
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(10, H - 10 - mh, mw, mh)
+    ctx.strokeStyle = 'rgba(243,234,216,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(10.5, H - 10.5 - mh, mw, mh)
+    const mine = new Set<number>()
+    for (let i = 0; i < part.length; i += N) { mine.add(part[i + 6] as number) }
+    for (const pass of [0, 1]) {
+      for (let i = 0; i < all.length; i += N) {
+        const on = mine.has(all[i + 6] as number)
+        if ((pass === 1) !== on) { continue }
+        ctx.strokeStyle = on ? '#ff7a45' : 'rgba(243,234,216,0.5)'
+        ctx.lineWidth = Math.max(1, (all[i + 4] as number) * 2 * ms)
+        ctx.beginPath(); ctx.moveTo(mx + (all[i] as number) * ms, my - (all[i + 1] as number) * ms); ctx.lineTo(mx + (all[i + 2] as number) * ms, my - (all[i + 3] as number) * ms); ctx.stroke()
+      }
+    }
+  }
+}
+
+/** The branch nearest a point on the drawing, how far along it, and whether that snaps to its base. */
+function branchAt (ev: PointerEvent | MouseEvent) {
+  const c = branchCanvas.value
+  if (!c) { return null }
+  const rect = c.getBoundingClientRect()
+  const px = (ev.clientX - rect.left) / rect.width * c.width
+  const py = (ev.clientY - rect.top) / rect.height * c.height
+  let best: { node: number, limb: number, t: number, base: boolean } | null = null
+  let bd = 16
+  const snap = [0, 12, 30][s.value?.settings.snap ?? 1] as number
+  for (let i = 0; i < part.length; i += N) {
+    const ax = fit.ox + (part[i] as number) * fit.s; const ay = fit.oy - (part[i + 1] as number) * fit.s
+    const bx = fit.ox + (part[i + 2] as number) * fit.s; const by = fit.oy - (part[i + 3] as number) * fit.s
+    const ux = bx - ax; const uy = by - ay
+    const len2 = ux * ux + uy * uy
+    let t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * ux + (py - ay) * uy) / len2)) : 0
+    const d = Math.hypot(px - (ax + ux * t), py - (ay + uy * t)) - (part[i + 4] as number) * fit.s
+    if (d < bd) {
+      // Near the fork of a side branch, the cut goes to the base of it.
+      const base = !!((part[i + 5] as number) & 8) && t * Math.sqrt(len2) < snap
+      if (base) { t = 0 }
+      bd = d; best = { node: part[i + 6] as number, limb: part[i + 7] as number, t, base }
+    }
+  }
+  return best
+}
+
+function note () {
+  const u = L.value.ui
+  if (!aimAt || !game) { branchNote.value = zoom.value < 0 ? u.branchPick : u.branchCut; return }
+  const a = game.aimed()
+  if (!a) { branchNote.value = zoom.value < 0 ? u.branchPick : u.branchCut; return }
+  // One scene unit is about 40 cm.
+  const bits = [fill(u.thick, { n: (a.radius * 2 * 400).toFixed(0) }), fill(u.falls, { pct: Math.round(a.share * 100) })]
+  if (aimAt.base) { bits.push(u.atBase) }
+  if (!a.ok) { bits.push(u.tooThick) }
+  branchNote.value = bits.join(' · ')
+}
+
+function branchMove (ev: PointerEvent) {
+  aimAt = branchAt(ev)
+  if (focus.value) { game?.aim(focus.value.id, aimAt ? aimAt.node : -1, aimAt ? aimAt.t : 0) }
+  note()
+  drawBranches()
+}
+function branchLeave () {
+  aimAt = null
+  if (focus.value) { game?.aim(focus.value.id, -1, 0) }
+  note()
+  drawBranches()
+}
+function branchClick (ev: MouseEvent) {
+  const hit = branchAt(ev)
+  if (!hit || !focus.value || !game) { return }
+  // On the whole tree a click picks a limb to look at closely; zoomed in, it cuts.
+  if (zoom.value < 0 && hit.limb >= 0) {
+    zoom.value = game.limbOf(focus.value.id, hit.node)
+    aimAt = null
+    game.aim(focus.value.id, -1, 0)
+  } else {
+    game.aim(focus.value.id, hit.node, hit.t)
+    game.fire()
+    aimAt = null
+  }
+  litFor = -2
+  note()
+  nextTick(drawBranches)
+}
+
+// ------------------------------------------------------------ full screen and keys
 
 function onFullChange () {
   if (!document.fullscreenElement && full.value && nativeFull) { full.value = false; nativeFull = false }
@@ -400,9 +821,23 @@ async function toggleFull () {
   }
   nextTick(() => game?.resize())
 }
+
 function onKey (e: KeyboardEvent) {
-  if (e.key === 'Escape' && full.value && !nativeFull) { toggleFull() }
-  if ((e.metaKey || e.ctrlKey) && e.key === 'z' && full.value) { e.preventDefault(); game?.undo() }
+  if (e.key === 'Escape' && full.value && !nativeFull) { toggleFull(); return }
+  // Keys belong to the room only while the pointer is in it or it fills the screen.
+  if (!game || !s.value || (!inside.value && !full.value)) { return }
+  const el = e.target as HTMLElement | null
+  if (el && ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) { return }
+  if (e.metaKey || e.ctrlKey || e.altKey) {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); game.undo() }
+    return
+  }
+  const k = e.key.toLowerCase()
+  const f = s.value.focus
+  const tool = toolKeys.indexOf(k.toUpperCase())
+  let used = true
+  if (k >= '1' && k <= '9') { game.focusNumber(+k) } else if (tool >= 0) { game.setTool(toolOrder[tool] as ToolId) } else if (k === 'a') { lookAt('table') } else if (k === 's') { lookAt('shelf') } else if (k === 'd') { lookAt('garden') } else if (k === 'b') { branchView.value = !branchView.value } else if (k === 'x') { if (focus.value) { game.setGlass(f, !focus.value.glass) } } else if (k === ' ') { game.setSpeed(s.value.speed ? 0 : 1) } else if (k === 'z') { game.undo() } else if (k === 'p') { void photo() } else if (k === 'f') { void toggleFull() } else if (k === '[') { game.shiftOnTable(f, -1) } else if (k === ']') { game.shiftOnTable(f, 1) } else if (k === ',') { game.rotate(f, -0.25) } else if (k === '.') { game.rotate(f, 0.25) } else if (k === 'arrowleft') { game.nudge(-0.25, 0) } else if (k === 'arrowright') { game.nudge(0.25, 0) } else if (k === 'arrowup') { game.nudge(0, -0.25) } else if (k === 'arrowdown') { game.nudge(0, 0.25) } else { used = false }
+  if (used) { e.preventDefault() }
 }
 
 let ro: ResizeObserver | null = null
@@ -413,19 +848,27 @@ async function start () {
   if (started || !stage.value) { return }
   started = true
   try {
-    const { BonsaiGame } = await import('~/lib/bonsai/game')
-    game = new BonsaiGame(stage.value, (state) => {
+    const mod = await import('~/lib/bonsai/game')
+    version = mod.VERSION
+    game = await mod.BonsaiGame.create(stage.value, (state) => {
       s.value = state
       if (menu.value === 'stats') { refreshOutlooks() }
+      if (menu.value === 'trees') { refreshPortraits() }
     })
     s.value = { ...game.state }
     ready.value = true
     ;(window as unknown as { __bonsai?: BonsaiGame }).__bonsai = game
+    ;(window as unknown as { __bonsaiAudio?: unknown }).__bonsaiAudio = (await import('~/lib/bonsai/audio')).BonsaiAudio
+    branchTimer = window.setInterval(() => { if (branchView.value) { drawBranches() } }, 140)
   } catch (e) {
     console.error(e)
     failed.value = true
   }
 }
+
+watch(branchView, (on) => { if (on) { zoom.value = -1; note(); nextTick(drawBranches) } })
+watch(() => s.value?.focus, () => { zoom.value = -1; litFor = -2 })
+watch(lang, note)
 
 onMounted(() => {
   const el = frame.value
@@ -435,7 +878,7 @@ onMounted(() => {
   const page = document.documentElement.lang || ''
   lang.value = saved === 'ja' || saved === 'zh' || saved === 'en' ? saved : page.startsWith('ja') ? 'ja' : page.startsWith('zh') ? 'zh' : 'en'
   ro = new ResizeObserver(() => {
-    compact.value = el.clientWidth < 760
+    compact.value = el.clientWidth < 980
     game?.resize()
   })
   ro.observe(el)
@@ -453,9 +896,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   ro?.disconnect(); io?.disconnect()
+  window.clearInterval(branchTimer)
   document.removeEventListener('fullscreenchange', onFullChange)
   document.removeEventListener('keydown', onKey)
   document.documentElement.classList.remove('bonsai-lock')
+  for (const p of photos.value) { URL.revokeObjectURL(p.url) }
   game?.dispose()
   game = null
 })
@@ -464,13 +909,14 @@ onBeforeUnmount(() => {
 <style scoped>
 .bonsai {
   --paper: #f3ead8;
-  --ink: rgba(22, 18, 14, 0.68);
+  --ink: rgba(22, 18, 14, 0.7);
   --line: rgba(243, 234, 216, 0.16);
   --seal: #c8402a;
+  --serif: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', serif;
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 10;
-  min-height: 440px;
+  min-height: 460px;
   margin: 1.5rem 0;
   overflow: hidden;
   border-radius: 6px;
@@ -499,9 +945,10 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgba(8, 6, 4, 0.45) 100%);
+  background: radial-gradient(ellipse at 50% 45%, transparent 60%, rgba(8, 6, 4, 0.4) 100%);
 }
 .bonsai button { color: inherit; font: inherit; }
+.bonsai p, .bonsai ul, .bonsai dl, .bonsai figure, .bonsai h3, .bonsai h4 { margin: 0; }
 .panel {
   background: var(--ink);
   border: 1px solid var(--line);
@@ -513,8 +960,7 @@ onBeforeUnmount(() => {
 .bonsai__loading {
   position: absolute; inset: 0; z-index: 3;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem;
-  font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', serif;
-  letter-spacing: 0.04em;
+  font-family: var(--serif); letter-spacing: 0.04em;
 }
 .bonsai__seal {
   display: grid; place-items: center;
@@ -525,11 +971,19 @@ onBeforeUnmount(() => {
 }
 @keyframes breathe { 50% { opacity: 0.55; } }
 
+kbd {
+  display: none;
+  position: absolute; top: 1px; right: 3px;
+  font: 600 0.58rem/1 ui-monospace, Menlo, monospace; letter-spacing: 0;
+  opacity: 0.5;
+}
+.bonsai--keys kbd { display: block; }
+
 .bonsai__title {
   position: absolute; top: 14px; left: 16px; z-index: 2;
   display: flex; align-items: center; gap: 10px;
-  max-width: calc(100% - 340px);
-  font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', serif;
+  max-width: calc(100% - 380px);
+  font-family: var(--serif);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
   pointer-events: none;
 }
@@ -537,18 +991,16 @@ onBeforeUnmount(() => {
   display: grid; place-items: center;
   min-width: 2.5rem; height: 2.5rem; padding: 0 0.3rem;
   background: var(--seal); border-radius: 4px;
-  font-size: 1.35rem; line-height: 1;
+  font-size: 1.3rem; line-height: 1; white-space: nowrap;
 }
 .bonsai__names { display: flex; flex-direction: column; min-width: 0; }
 .bonsai__names strong, .bonsai__names em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bonsai__names strong { font-size: 1.15rem; font-weight: 600; letter-spacing: 0.02em; }
 .bonsai__names em { font-size: 0.82rem; opacity: 0.8; }
 
-.bonsai__meters {
-  position: absolute; top: 76px; left: 16px;
-  padding: 8px 10px; width: 190px;
-  display: grid; gap: 5px;
-}
+.bonsai__left { position: absolute; top: 72px; left: 16px; z-index: 2; width: 214px; display: grid; gap: 8px; pointer-events: none; }
+.bonsai__left > * { pointer-events: auto; }
+.meters { padding: 8px 10px; display: grid; gap: 5px; }
 .meter { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 6px; }
 .meter__label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; white-space: nowrap; }
 .meter__bar, .mini { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; display: block; }
@@ -558,76 +1010,96 @@ onBeforeUnmount(() => {
 .season:hover { opacity: 0.9; }
 .season--on { opacity: 1; color: #ffd9a0; }
 
+.feed { padding: 8px 10px; font-size: 0.78rem; display: grid; gap: 5px; pointer-events: none !important; }
+.feed ul { list-style: none; padding: 0; display: grid; gap: 4px; }
+.feed li { opacity: 0.5; padding-left: 9px; border-left: 2px solid var(--line); font-size: 0.78rem; line-height: 1.3; }
+.feed li:nth-last-child(2) { opacity: 0.72; }
+.feed li:last-child { opacity: 1; border-left-color: #ffd9a0; }
+.feed__hint { padding: 5px 8px; border-radius: 5px; background: rgba(200, 64, 42, 0.32); font-family: var(--serif); font-size: 0.82rem; }
+.feed__none { opacity: 0.5; }
+.feed-enter-active { transition: all 0.3s ease; }
+.feed-enter-from { opacity: 0 !important; transform: translateY(6px); }
+.bonsai__context { padding: 6px 10px; font-size: 0.78rem; border-left: 3px solid #ffd9a0; pointer-events: none !important; }
+
 .bonsai__corner { position: absolute; top: 14px; right: 16px; z-index: 2; display: flex; gap: 6px; }
 .icon, .langs {
   height: 2.1rem;
   background: var(--ink); border: 1px solid var(--line); border-radius: 6px;
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
 }
-.icon { min-width: 2.1rem; padding: 0 0.5rem; font-size: 0.95rem; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.icon { position: relative; min-width: 2.1rem; padding: 0 0.5rem; font-size: 0.95rem; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .icon i { font-style: normal; font-size: 0.8rem; letter-spacing: 0.03em; }
 .langs { display: flex; overflow: hidden; }
 .langs button { padding: 0 0.55rem; font-size: 0.78rem; opacity: 0.65; }
 .langs button + button { border-left: 1px solid var(--line); }
 .langs .langs--on { opacity: 1; background: rgba(243, 234, 216, 0.16); }
-.icon:hover, .dock__b:hover:not(:disabled), .chipb:hover, .langs button:hover, .tree__acts button:hover { background: rgba(243, 234, 216, 0.14); }
+.icon:hover, .dock__b:hover:not(:disabled), .langs button:hover, .tree__acts button:hover:not(:disabled), .strip__b:hover, .album button:hover { background: rgba(243, 234, 216, 0.14); }
 .icon--on { background: var(--seal); border-color: transparent; }
-
-.bonsai__hint {
-  position: absolute; top: 60px; left: 50%; transform: translateX(-50%);
-  max-width: min(46%, 460px); margin: 0; padding: 7px 14px;
-  font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', serif; font-size: 0.9rem; text-align: center;
-  border-left: 3px solid var(--seal);
-  pointer-events: none;
-}
 
 .bonsai__bar {
   position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 2;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
   pointer-events: none;
 }
+.bar__left, .bar__mid { display: grid; gap: 6px; justify-items: start; }
+.bar__mid { justify-items: center; }
 .dock { display: flex; align-items: stretch; gap: 2px; padding: 4px; pointer-events: auto; }
 .dock__b {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   position: relative;
-  min-width: 54px; padding: 5px 8px;
-  border-radius: 6px; font-size: 0.72rem; letter-spacing: 0.03em; white-space: nowrap;
+  min-width: 52px; padding: 5px 8px;
+  border-radius: 6px; font-size: 0.7rem; letter-spacing: 0.02em; white-space: nowrap;
 }
-.dock__b span { font-size: 1.1rem; line-height: 1.2; }
+.dock__b span { font-size: 1.1rem; line-height: 1.2; display: grid; place-items: center; height: 1.35rem; }
 .dock__b b {
-  position: absolute; top: 2px; right: 4px;
+  position: absolute; top: 2px; left: 4px;
   min-width: 1.1rem; padding: 0 3px; border-radius: 9px;
-  background: var(--seal); font-size: 0.68rem; font-weight: 600;
+  background: var(--seal); font-size: 0.66rem; font-weight: 600;
 }
 .dock__b:disabled { opacity: 0.4; cursor: default; }
-.dock__b--on { background: rgba(243, 234, 216, 0.16); }
+.dock__b--on { background: rgba(243, 234, 216, 0.18); box-shadow: inset 0 -2px 0 #ffd9a0; }
+.dock__sep { width: 1px; margin: 6px 3px; background: var(--line); }
+.strip { display: flex; gap: 4px; pointer-events: auto; }
+.strip__b {
+  position: relative; display: grid; place-items: center;
+  width: 1.9rem; height: 1.9rem; border-radius: 5px;
+  background: var(--ink); border: 1px solid var(--line);
+  font-family: var(--serif); font-size: 0.9rem;
+}
+.strip__b b { position: absolute; top: -1px; left: 2px; font: 600 0.56rem/1.4 ui-monospace, Menlo, monospace; opacity: 0.6; }
+.strip__b--shelf { opacity: 0.6; }
+.strip__b--on { opacity: 1; background: var(--seal); border-color: transparent; }
+
+.branch { position: absolute; top: 60px; right: 12px; width: 320px; padding: 8px; }
+.branch__back { margin-left: auto; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; text-transform: none; letter-spacing: 0; font-size: 0.72rem; opacity: 1; }
+.branch__back:hover { background: rgba(243, 234, 216, 0.14); }
+.branch__note { margin-top: 5px !important; min-height: 1.1rem; font-size: 0.74rem; opacity: 0.85; }
+.branch--aside { right: 506px; }
+.branch h4 { display: flex; gap: 8px; align-items: center; font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.75; }
+.branch canvas { display: block; width: 100%; aspect-ratio: 64 / 72; margin-top: 4px; border-radius: 5px; background: rgba(0, 0, 0, 0.35); cursor: crosshair; }
+.x { opacity: 0.6; padding: 0 4px; }
+.branch h4 > span + .x { margin-left: auto; }
 
 .bonsai__pop {
   position: absolute; right: 12px; bottom: 78px;
   width: min(400px, calc(100% - 24px)); max-height: calc(100% - 150px);
-  padding: 12px; overflow: auto;
-  display: grid; gap: 9px; align-content: start;
+  padding: 14px; overflow: auto;
+  display: grid; gap: 10px; align-content: start;
   user-select: text; -webkit-user-select: text;
 }
-.bonsai__pop--wide { width: min(470px, calc(100% - 24px)); }
-.bonsai__pop h3 { margin: 0; font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', serif; font-size: 1rem; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
-.bonsai__pop h3 small { margin-left: auto; font-size: 0.75rem; opacity: 0.6; font-family: inherit; }
-.bonsai__pop h4 { margin: 0; font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; }
-.bonsai__pop h3:not(:first-child) { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.bonsai__pop--wide { width: min(480px, calc(100% - 24px)); }
+.bonsai__pop h3 { font-family: var(--serif); font-size: 1rem; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.bonsai__pop h3 small { margin-left: auto; font-size: 0.75rem; opacity: 0.6; }
+.bonsai__pop h3:not(:first-child) { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bonsai__pop h4 { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; }
 .pop__row { display: flex; flex-wrap: wrap; gap: 6px; }
-.chipb {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 9px 4px 5px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.8rem;
-}
-.chipb__k { display: grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: 50%; background: rgba(255, 255, 255, 0.1); font-size: 0.8rem; }
-.chipb--on { background: var(--seal); border-color: transparent; }
-.chipb--on .chipb__k { background: rgba(0, 0, 0, 0.2); }
 .pop__label { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 10px; font-size: 0.76rem; letter-spacing: 0.04em; }
+.pop__label--stack { grid-template-columns: 1fr; gap: 3px; }
 .pop__label input[type='range'] { width: 100%; accent-color: #e0a45a; }
 .pop__select { width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35); color: var(--paper); font-size: 0.85rem; }
 .pop__check { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; }
 .pop__check input { accent-color: #e0a45a; }
-.pop__tip { margin: 0; font-size: 0.76rem; opacity: 0.7; }
+.pop__tip { font-size: 0.76rem; opacity: 0.7; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { flex: 1; padding: 4px 6px; font-size: 0.78rem; white-space: nowrap; }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -639,73 +1111,111 @@ onBeforeUnmount(() => {
 .btnb--quiet { flex: 1; background: transparent; border: 1px solid var(--line); font-size: 0.8rem; }
 .btnb--quiet:hover { background: rgba(243, 234, 216, 0.14); }
 
-.trees { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.trees { list-style: none; padding: 0; display: grid; gap: 4px; }
 .tree { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; border: 1px solid transparent; }
 .tree--on { border-color: var(--line); background: rgba(243, 234, 216, 0.07); }
-.tree__seal { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 4px; background: var(--seal); font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', serif; font-size: 1.05rem; }
+.tree__pic { position: relative; width: 3rem; height: 3rem; border-radius: 5px; overflow: hidden; background: #2a241c; display: grid; place-items: center; font-family: var(--serif); font-size: 1.2rem; }
+.tree__pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tree__pic b { position: absolute; top: 1px; left: 3px; font: 600 0.62rem/1.3 ui-monospace, Menlo, monospace; text-shadow: 0 0 3px #000; }
 .tree__body { min-width: 0; }
 .tree__name { font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree__sub { font-size: 0.72rem; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree__bars { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 3px; max-width: 120px; }
 .tree__bars .mini { height: 3px; }
 .tree__acts { display: flex; gap: 3px; }
-.tree__acts button { min-width: 1.7rem; height: 1.7rem; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; font-size: 0.76rem; white-space: nowrap; }
-.tree__acts .tree__sure { background: var(--seal); border-color: transparent; }
+.tree__acts button { min-width: 1.6rem; height: 1.7rem; padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; font-size: 0.74rem; white-space: nowrap; }
+.tree__acts button:disabled { opacity: 0.3; cursor: default; }
+.tree__acts .tree__sure, .tree__acts .tree__open { background: var(--seal); border-color: transparent; }
+.tree__info { grid-column: 1 / -1; display: grid; gap: 7px; padding: 6px 2px 4px; font-size: 0.78rem; }
+.tree__info p { opacity: 0.85; }
+.tree__info dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; }
+.tree__info dt { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.55; }
+.tree__info dd { margin: 0; font-size: 0.86rem; }
 
-.verdict { margin: 0; padding: 6px 10px; border-radius: 6px; background: rgba(134, 184, 94, 0.16); font-size: 0.84rem; }
+.pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pick__card { align-content: start; }
+.pick__card { display: grid; gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; text-align: center; }
+.pick__card img, .pick__wait { width: 100%; aspect-ratio: 1; border-radius: 4px; display: grid; place-items: center; background: #2a241c; object-fit: cover; font-family: var(--serif); font-size: 1.4rem; }
+.pick__card em { font-style: normal; font-size: 0.66rem; line-height: 1.2; opacity: 0.85; }
+.pick__card:hover { background: rgba(243, 234, 216, 0.1); }
+.pick__card--on { border-color: var(--seal); background: rgba(200, 64, 42, 0.25); }
+.candidate { display: grid; grid-template-columns: 180px 1fr; gap: 12px; align-items: start; }
+.candidate__pic img, .candidate__pic .pick__wait { width: 100%; aspect-ratio: 1; border-radius: 6px; display: grid; object-fit: cover; }
+.candidate__side { display: grid; gap: 7px; }
+.candidate__side strong { font-family: var(--serif); font-size: 1rem; }
+.candidate__side > span { font-size: 0.78rem; opacity: 0.75; margin-top: -5px; }
+
+.verdict { padding: 7px 10px; border-radius: 6px; background: rgba(134, 184, 94, 0.16); font-size: 0.84rem; }
 .verdict--bad { background: rgba(208, 106, 76, 0.2); }
-.stats { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
-.stats th { text-align: left; font-weight: 400; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.6; padding: 0 6px 4px 0; }
-.stats td { padding: 5px 6px 5px 0; border-top: 1px solid var(--line); vertical-align: middle; }
-.stats tbody tr { cursor: pointer; }
-.stats--on td:first-child b { color: #ffd9a0; }
-.stats b { display: block; font-weight: 500; white-space: nowrap; }
-.stats small { display: block; font-size: 0.66rem; opacity: 0.6; white-space: nowrap; }
-.stats .mini { width: 54px; }
-.stats__s { text-align: center !important; padding: 5px 3px !important; width: 1.7rem; }
-.dot { display: inline-block; width: 0.62rem; height: 0.62rem; border-radius: 50%; background: #86b85e; vertical-align: middle; }
-.dot--dry { background: #e0a23c; }
-.dot--wet { background: #5a86c8; }
-.dot--hungry { background: #9a917c; }
-.dot--rich { background: #d06a4c; }
-.legend { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.72rem; opacity: 0.8; }
+.stat { display: grid; gap: 9px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+.stat--on { border-color: rgba(255, 217, 160, 0.5); }
+.stat header { display: flex; justify-content: space-between; align-items: baseline; }
+.stat header strong { font-family: var(--serif); font-size: 0.95rem; font-weight: 600; }
+.stat header span { font-size: 0.7rem; opacity: 0.6; }
+.stat__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.stat__grid label { display: flex; justify-content: space-between; font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; margin-bottom: 4px; }
+.stat__grid label b { font-weight: 600; opacity: 1; }
+.stat__grid small { display: block; margin-top: 3px; font-size: 0.66rem; opacity: 0.6; white-space: nowrap; }
+.stat__year { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pill { display: grid; padding: 4px 7px; border-radius: 5px; font-size: 0.72rem; background: rgba(134, 184, 94, 0.22); border-left: 3px solid #86b85e; }
+.pill i { font-style: normal; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.65; }
+.pill--dry { background: rgba(224, 162, 60, 0.22); border-left-color: #e0a23c; }
+.pill--wet { background: rgba(90, 134, 200, 0.25); border-left-color: #5a86c8; }
+.pill--hungry { background: rgba(154, 145, 124, 0.25); border-left-color: #9a917c; }
+.pill--rich { background: rgba(208, 106, 76, 0.25); border-left-color: #d06a4c; }
+.stat__note { font-size: 0.68rem; opacity: 0.6; }
+
+.album { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.album figure { display: grid; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; }
+.album--hung { border-color: #ffd9a0 !important; }
+.album img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 4px; display: block; }
+.album figcaption { display: grid; gap: 3px; font-size: 0.68rem; }
+.album__acts { display: flex; gap: 3px; flex-wrap: wrap; }
+.album button { padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 0.68rem; }
 
 .bonsai__guide { font-size: 0.83rem; }
-.bonsai__guide h4 { margin: 4px 0 0; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #ffd9a0; }
-.bonsai__guide ul { margin: 0; padding-left: 1.1rem; list-style: disc; display: grid; gap: 4px; }
-.bonsai__guide p { margin: 0; opacity: 0.88; }
-
-.bonsai__tally {
-  position: absolute; left: 16px; bottom: 76px; z-index: 2; margin: 0;
-  font-size: 0.72rem; opacity: 0.55; pointer-events: none; text-shadow: 0 1px 4px #000;
-}
+.bonsai__guide h4 { margin-top: 4px; color: #ffd9a0; opacity: 1; }
+.bonsai__guide ul { padding-left: 1.1rem; list-style: disc; display: grid; gap: 4px; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+.keys div { display: flex; gap: 8px; align-items: baseline; }
+.keys dt { font: 600 0.72rem ui-monospace, Menlo, monospace; min-width: 5.4rem; color: #ffd9a0; }
+.keys dd { margin: 0; font-size: 0.78rem; }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
 /* In the article column the frame is small: keep the trees clear. */
 .bonsai--compact { font-size: 12px; }
-.bonsai--compact .bonsai__meters { top: 66px; width: 158px; padding: 6px 8px; }
-.bonsai--compact .bonsai__hint { top: auto; bottom: 74px; left: 12px; transform: none; max-width: 52%; text-align: left; }
-.bonsai--compact .bonsai__tally { display: none; }
+.bonsai--compact .bonsai__left { top: 62px; width: 176px; gap: 5px; }
+.bonsai--compact .meters { padding: 6px 8px; }
+.bonsai--compact .feed li:not(:last-child) { display: none; }
 .bonsai--compact .dock__b { min-width: 0; padding: 4px 6px; font-size: 0; gap: 0; }
-.bonsai--compact .dock__b span { font-size: 1.15rem; }
-.bonsai--compact .dock__b b { font-size: 0.66rem; }
+.bonsai--compact .dock__b span { font-size: 1.1rem; }
+.bonsai--compact .dock__b b { font-size: 0.64rem; }
+.bonsai--compact kbd { display: none !important; }
 .bonsai--compact .bonsai__names em, .bonsai--compact .icon i { display: none; }
-.bonsai--compact .bonsai__title { max-width: calc(100% - 270px); }
-.bonsai--compact .bonsai__pop { bottom: 62px; max-height: calc(100% - 120px); }
+.bonsai--compact .bonsai__title { max-width: calc(100% - 290px); }
+.bonsai--compact .bonsai__pop { bottom: 62px; max-height: calc(100% - 118px); }
 .bonsai--compact .langs button { padding: 0 0.4rem; }
-@media (max-width: 520px) {
+.bonsai--compact .strip { display: none; }
+.bonsai--compact .bar__mid { grid-auto-flow: column; }
+.bonsai--compact .branch { width: 220px; }
+.bonsai--compact .branch--aside { display: none; }
+@media (max-width: 620px) {
   .bonsai { aspect-ratio: 3 / 4; }
   .bonsai .bonsai__title { top: 56px; max-width: calc(100% - 32px); }
   .bonsai .bonsai__names strong { font-size: 1rem; }
-  .bonsai .bonsai__meters { top: 106px; width: 132px; }
+  .bonsai .bonsai__left { top: 104px; width: 140px; }
   .bonsai .meter { grid-template-columns: 46px 1fr; }
+  .bonsai .feed, .bonsai .bonsai__context { display: none; }
   .bonsai--full { aspect-ratio: auto; }
   .bonsai .bonsai__bar { flex-wrap: wrap; justify-content: center; left: 6px; right: 6px; bottom: 8px; gap: 4px; }
-  .bonsai .dock__b { padding: 5px 7px; }
-  .bonsai .bonsai__pop { right: 6px; bottom: 108px; max-height: calc(100% - 230px); }
-  .bonsai .bonsai__hint { bottom: 108px; max-width: calc(100% - 24px); }
+  .bonsai .bar__mid { grid-auto-flow: row; }
+  .bonsai .dock__b { padding: 5px 6px; }
+  .bonsai .bonsai__pop { right: 6px; bottom: 150px; max-height: calc(100% - 270px); }
+  .bonsai .pick { grid-template-columns: repeat(3, 1fr); }
+  .bonsai .candidate { grid-template-columns: 110px 1fr; }
+  .bonsai .stat__grid, .bonsai .stat__year { grid-template-columns: 1fr 1fr; }
 }
 </style>
 

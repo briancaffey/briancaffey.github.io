@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      /* The game's interface faces, as installed on the machine that renders. */
+      @font-face { font-family: "Bonsai Mincho"; font-weight: 600; src: local("Hiragino Mincho ProN W6"), local("HiraMinProN-W6"); }
+      @font-face { font-family: "Bonsai Mincho"; font-weight: 300; src: local("Hiragino Mincho ProN W3"), local("HiraMinProN-W3"); }
+      @font-face { font-family: "Bonsai Serif"; font-weight: 400; src: local("Georgia"); }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #14110d; }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #14110d; }
+      #ground { position: absolute; inset: 0; background: #14110d; }
+      .shot { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: contain; }
+      /* Subtitles sit in a band whose lower edge is above the game's own bottom controls (about 150 px). */
+      #captions { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+      .cap { position: absolute; left: 192px; width: 1536px; bottom: {{CAP_BOTTOM}}px; display: flex; justify-content: center; }
+      .cap-in { display: inline-block; padding: 12px 30px 14px; border-radius: 6px; text-align: center;
+                background: rgba(20, 17, 13, 0.78); box-shadow: 0 0 0 1px rgba(243, 234, 216, 0.10); }
+      .cap-ja { font: 600 36px/1.38 "Bonsai Mincho", serif; color: #f3ead8; letter-spacing: 0.02em; white-space: nowrap; }
+      .cap-en { margin-top: 5px; font: 400 25px/1.32 "Bonsai Serif", serif; color: #e2d8c3; max-width: 1380px; text-wrap: balance; }
+    </style>
+  </head>
+  <body>
+    <!-- Written by tools/build.py from script.json, the footage and the narration's measured durations.
+         Change the edit there (speeds, levels, timing) and the cards in compositions/. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{{TOTAL}}" data-width="1920" data-height="1080"
+         data-fx-chain="{{MASTER}}">
+      <div id="ground" class="clip" data-start="0" data-duration="{{TOTAL}}" data-track-index="0" style="z-index:0"></div>
+{{CARDS}}
+{{SHOTS}}
+      <div id="captions" class="clip" data-start="0" data-duration="{{TOTAL}}" data-track-index="30" data-track-kind="captions" style="z-index:60">
+{{CAPTIONS}}
+      </div>
+{{VOICES}}
+{{BED}}
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+{{TL}}
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

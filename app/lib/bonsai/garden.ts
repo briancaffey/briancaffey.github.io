@@ -4,16 +4,21 @@
 // cheap: a few instanced meshes and no shadows.
 
 import {
-  Group, Mesh, InstancedMesh, PlaneGeometry, CylinderGeometry, SphereGeometry, BoxGeometry, ConeGeometry, LatheGeometry, IcosahedronGeometry,
-  MeshStandardMaterial, MeshBasicMaterial, Matrix4, Quaternion, Vector3, Vector2, Euler, Color, DoubleSide, BackSide,
-  type BufferGeometry, type Material, type IUniform
+  Group, Mesh, InstancedMesh, PlaneGeometry, CylinderGeometry, SphereGeometry, BoxGeometry, ConeGeometry, LatheGeometry,
+  MeshStandardMaterial, MeshBasicMaterial, PointsMaterial, Points, BufferGeometry, BufferAttribute, Matrix4, Quaternion, Vector3, Vector2, Euler, Color, DoubleSide, BackSide,
+  type Material, type IUniform
 } from 'three'
 import { makeRng, rand, lerp, noise3 } from './rng'
+import { lump } from './pot'
+import type { Season } from './species'
 import { skyTexture, mossSurface, gravelSurface, stoneSurface, bambooSurface, bambooLeafTexture, type Surface } from './textures'
 
 export interface Garden {
   group: Group
   setSun (v: number): void
+  setSeason (season: Season): void
+  /** Advance what moves. Returns true on the frame the deer scarer knocks. */
+  update (time: number, dt: number): boolean
   dispose (): void
 }
 
@@ -68,19 +73,23 @@ export function buildGarden (seed: number, edge: number, wind: Wind): Garden {
   bed.rotation.x = -Math.PI / 2
 
   const stoneMat = std(stone, [1.5, 1.5], 0.1, { color: '#c9c9c0' })
+  const rockGeo = keep(lump(3, 0.2, seed + 21))
+  const stepGeo = keep(lump(3, 0.08, seed + 22))
+  const collar = std(moss, [2, 1], 0.08, { color: '#6f8f58' })
+  const collarGeo = keep(lump(2, 0.2, seed + 23))
   const rock = (x: number, z: number, s: number, flat: number) => {
-    const geo = new IcosahedronGeometry(1, 2)
-    const p = geo.getAttribute('position')
-    const v = new Vector3()
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i)
-      v.multiplyScalar(1 + 0.22 * noise3(v.x * 1.7 + x, v.y * 1.7, v.z * 1.7 + z, seed))
-      p.setXYZ(i, v.x, v.y, v.z)
-    }
-    geo.computeVertexNormals()
-    const m = add(geo, stoneMat, x, GY + s * flat * 0.25, z)
-    m.scale.set(s, s * flat, s * rand(r, 0.75, 1.1))
+    // Set a third of the way into the ground, as garden stones are, with moss grown up to it.
+    const m = add(flat < 0.4 ? stepGeo : rockGeo, stoneMat, x, GY + s * flat * 0.3, z)
+    const wide = s * rand(r, 0.8, 1.1)
+    m.scale.set(s, s * flat, wide)
     m.rotation.y = rand(r, 0, 6.28)
+    if (flat < 0.4) { return }
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2 + rand(r, -0.2, 0.2)
+      const c = add(collarGeo, collar, x + Math.cos(a) * s * 0.95, GY + 0.02, z + Math.sin(a) * wide * 0.95)
+      const k = rand(r, 0.16, 0.3) * s
+      c.scale.set(k * 1.5, k * 0.45, k * 1.5)
+    }
   }
   // Stepping stones wander from the veranda toward the grove.
   for (let i = 0; i < 6; i++) { rock(edge - 0.9 - i * 0.95, -0.9 + Math.sin(i * 1.1) * 0.55 - i * 0.12, rand(r, 0.36, 0.46), 0.22) }
@@ -130,9 +139,9 @@ export function buildGarden (seed: number, edge: number, wind: Wind): Garden {
     '#endif',
     `float hgt = max(mvPosition.y - (${GY.toFixed(2)}), 0.0);`,
     'float ph = mvPosition.x * 0.31 + mvPosition.z * 0.23;',
-    'float bend = hgt * hgt * 0.0045 * uBreeze;',
-    'mvPosition.x += (sin(uTime * 0.7 + ph) + 0.4 * sin(uTime * 1.9 + ph * 2.3)) * bend * 0.45;',
-    'mvPosition.z += cos(uTime * 0.6 + ph * 1.3) * bend * 0.7;',
+    'float bend = hgt * hgt * 0.0011 * uBreeze;',
+    'mvPosition.x += (sin(uTime * 0.45 + ph) + 0.4 * sin(uTime * 1.1 + ph * 2.3)) * bend * 0.45;',
+    'mvPosition.z += cos(uTime * 0.38 + ph * 1.3) * bend * 0.7;',
     'FLUTTER',
     'mvPosition = modelViewMatrix * mvPosition;',
     'gl_Position = projectionMatrix * mvPosition;'
@@ -170,7 +179,7 @@ export function buildGarden (seed: number, edge: number, wind: Wind): Garden {
 
   const leafTex = keep(bambooLeafTexture(seed + 6))
   const leafMat = keep(new MeshStandardMaterial({ map: leafTex, alphaTest: 0.45, side: DoubleSide, roughness: 0.6 }))
-  windy(leafMat, 'mvPosition.x += sin(uTime * 2.3 + ph * 9.0 + position.y * 3.0) * 0.035 * uBreeze * uv.y;', (shader) => {
+  windy(leafMat, 'mvPosition.x += sin(uTime * 1.3 + ph * 9.0 + position.y * 3.0) * 0.012 * uBreeze * uv.y;', (shader) => {
     // Thin leaves against the sky: the light comes through them.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uSunDir;\nuniform float uSun;')
@@ -241,15 +250,85 @@ export function buildGarden (seed: number, edge: number, wind: Wind): Garden {
   // The lip of the veranda, seen from inside as a dark edge.
   add(new BoxGeometry(0.12, 0.5, 30), stoneMat, edge - 0.06, GY + 0.25, 0)
 
+  // ------------------------------------------------------------ deer scarer
+  // Shishi-odoshi: a length of bamboo on a pivot fills from the spout, tips,
+  // empties, and knocks on a stone as it swings back.
+  const sx = bx + 0.7; const sz = bz + 0.9
+  for (const dz of [-0.09, 0.09]) { add(new CylinderGeometry(0.03, 0.03, 0.6, 8), caneMat, sx, GY + 0.3, sz + dz) }
+  const arm = new Group()
+  arm.position.set(sx, GY + 0.5, sz)
+  const tube = new Mesh(keep(new CylinderGeometry(0.045, 0.045, 0.95, 10)), caneMat)
+  tube.rotation.z = Math.PI / 2
+  tube.position.x = 0.14
+  arm.add(tube)
+  g.add(arm)
+  const knock = add(stepGeo, stoneMat, sx + 0.55, GY + 0.04, sz)
+  knock.scale.set(0.2, 0.09, 0.2)
+  const feed = add(new CylinderGeometry(0.022, 0.022, 0.7, 8), caneMat, sx - 0.3, GY + 0.86, sz)
+  feed.rotation.z = -1.25
+  add(new CylinderGeometry(0.03, 0.03, 0.95, 8), caneMat, sx - 0.6, GY + 0.47, sz)
+  let knocked = false
+
+  // ------------------------------------------------------------ the air
+  // Something is always falling or drifting out there: petals in spring,
+  // fireflies on a summer evening, leaves in autumn, snow in winter.
+  const nDrift = 220
+  const dp = new Float32Array(nDrift * 3)
+  const dseed = new Float32Array(nDrift)
+  for (let i = 0; i < nDrift; i++) {
+    dp[i * 3] = edge - rand(r, 0.3, 8); dp[i * 3 + 1] = GY + rand(r, 0, 6); dp[i * 3 + 2] = rand(r, -6, 4)
+    dseed[i] = r() * 100
+  }
+  const driftGeo = keep(new BufferGeometry())
+  driftGeo.setAttribute('position', new BufferAttribute(dp, 3))
+  const driftMat = keep(new PointsMaterial({ color: '#ffd0dc', size: 0.07, transparent: true, opacity: 0.9, depthWrite: false }))
+  const drift = new Points(driftGeo, driftMat)
+  drift.frustumCulled = false
+  g.add(drift)
+  let season: Season = 'spring'
+  let sunNow = 1
+
   g.traverse((o) => { o.castShadow = false; o.receiveShadow = false })
   g.updateMatrixWorld(true)
 
   return {
     group: g,
     setSun (v: number) {
+      sunNow = v
       for (const m of lit) { m.emissiveIntensity = (m.userData.sky as number) * lerp(0.03, 1, v) }
       skyMat.color.setScalar(lerp(0.035, 0.95, v)).lerp(col.set('#ffb070').multiplyScalar(lerp(0.035, 0.95, v)), Math.max(0, 0.5 - v) * 1.2)
       lampMat.color.set('#ffd68a').multiplyScalar(lerp(2.4, 0.5, v))
+    },
+    setSeason (next: Season) { season = next },
+    update (time: number, dt: number) {
+      // The deer scarer: nine seconds filling, then over and back.
+      const ph = (time % 11) / 11
+      const rest = -0.42
+      let a = rest
+      if (ph > 0.8 && ph < 0.87) { a = lerp(rest, 0.5, (ph - 0.8) / 0.07) } else if (ph >= 0.87 && ph < 0.93) { a = 0.5 } else if (ph >= 0.93 && ph < 0.97) { a = lerp(0.5, rest, (ph - 0.93) / 0.04) }
+      arm.rotation.z = -a
+      const hit = ph >= 0.97 && !knocked
+      knocked = ph >= 0.97
+      // The air.
+      const firefly = season === 'summer' && sunNow < 0.35
+      const falling = season !== 'summer'
+      drift.visible = falling || firefly
+      if (drift.visible) {
+        driftMat.color.set(firefly ? '#d8ff7a' : season === 'spring' ? '#ffb4c8' : season === 'autumn' ? '#e8862a' : '#ffffff')
+        driftMat.size = firefly ? 0.07 : season === 'winter' ? 0.04 : 0.05
+        driftMat.opacity = firefly ? 0.5 + 0.5 * Math.sin(time * 2) : 0.9
+        const fall = firefly ? 0 : season === 'winter' ? 0.35 : 0.55
+        for (let i = 0; i < nDrift; i++) {
+          const k = dseed[i] as number
+          let y = (dp[i * 3 + 1] as number) - fall * dt * (0.6 + (k % 1) * 0.8) + (firefly ? Math.sin(time * 0.7 + k) * 0.004 : 0)
+          if (y < GY) { y = GY + 6 }
+          dp[i * 3 + 1] = firefly ? Math.min(y, GY + 2.2) : y
+          dp[i * 3] = (dp[i * 3] as number) + Math.sin(time * 0.6 + k) * 0.004
+          dp[i * 3 + 2] = (dp[i * 3 + 2] as number) + Math.cos(time * 0.5 + k * 1.7) * 0.004
+        }
+        driftGeo.getAttribute('position').needsUpdate = true
+      }
+      return hit
     },
     dispose () { for (const d of disposables) { d.dispose() } }
   }

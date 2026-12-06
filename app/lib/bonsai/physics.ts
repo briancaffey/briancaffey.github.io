@@ -10,7 +10,8 @@ export interface World {
   floor: number
   /** Flat-topped boxes: the table and the stand under each pot. */
   boxes: Array<{ x: number, z: number, hx: number, hz: number, top: number }>
-  pots: Array<{ x: number, z: number, r: number, top: number }>
+  /** Pots: an outline with half-extents, a squareness (2 is an ellipse) and a turn about the vertical. */
+  pots: Array<{ x: number, z: number, hx: number, hz: number, power: number, yaw: number, top: number }>
   /** Thick limbs of the tree, in world space. */
   limbs: Array<{ a: Vector3, b: Vector3, r: number }>
 }
@@ -133,11 +134,15 @@ function contact (c: Vector3, r: number, w: World, out: Vector3): number {
     }
   }
   for (const q of w.pots) {
-    const dx = c.x - q.x; const dz = c.z - q.z
-    const rad = Math.hypot(dx, dz)
-    if (q.top > h && rad < q.r) {
-      h = q.top; edge = q.r - rad
-      nx = rad > 1e-5 ? dx / rad : 1; nz = rad > 1e-5 ? dz / rad : 0
+    // Into the pot's own frame, where its outline is axis-aligned.
+    const wx = c.x - q.x; const wz = c.z - q.z
+    const cs = Math.cos(q.yaw); const sn = Math.sin(q.yaw)
+    const dx = wx * cs - wz * sn; const dz = wx * sn + wz * cs
+    const d = Math.pow(Math.pow(Math.abs(dx / q.hx), q.power) + Math.pow(Math.abs(dz / q.hz), q.power), 1 / q.power)
+    if (q.top > h && d < 1) {
+      const rad = Math.hypot(wx, wz)
+      h = q.top; edge = (1 - d) * Math.min(q.hx, q.hz)
+      nx = rad > 1e-5 ? wx / rad : 1; nz = rad > 1e-5 ? wz / rad : 0
     }
   }
   const down = h - (c.y - r)

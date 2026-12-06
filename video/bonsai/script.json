@@ -1,0 +1,18 @@
+{
+  "title": "盆栽シミュレーター 第一版 / Bonsai simulator, version 1",
+  "voice": { "model": "piper-tts", "voice": "ja_JP-hi_fi_captain-medium:female" },
+  "scenes": [
+    { "clip": "01-room", "ja": "ここは盆栽の部屋です。樹も、鉢も、部屋も、音楽も、すべてコードから生まれています。", "en": "This is a bonsai room. The trees, the pots, the room and the music are all generated from code." },
+    { "clip": "02-variety", "ja": "樹種は十二、樹形は十三。種を振り直すたびに、世界に一本だけの樹が現れます。", "en": "Twelve species, thirteen styles. Every roll of the seed is a tree that has never existed before." },
+    { "clip": "03-pots", "ja": "鉢は丸、楕円、長方、六角。用土は一粒ずつの赤玉土です。ピンセットで石を置き、雑草を抜きます。", "en": "Pots are round, oval, rectangular, hexagonal. The soil is akadama, grain by grain. Tweezers set stones and pull weeds." },
+    { "clip": "04-shears", "ja": "道具は五つ。剪定鋏で、伸びすぎた新梢を刈り込みます。", "en": "Five tools. The shears trim the shoots that have run too long." },
+    { "clip": "05-saw", "ja": "太い枝には鋸を。前後に挽くと、おがくずが舞い、枝が落ちます。切り枝はかごへ。", "en": "For a thick branch, the saw. Stroke back and forth: sawdust flies and the branch falls. Clippings go in the basket." },
+    { "clip": "06-branch-view", "ja": "葉で見えないときは、枝ぶり図を。枝の付け根を、正確に選んで切れます。", "en": "When leaves hide the wood, open the branch view and cut exactly at the base of a branch." },
+    { "clip": "07-water-roots", "ja": "水やりは銅の如雨露で。肥料は油かすの玉肥です。鉢を透かすと、壁に沿って回る根が見えます。", "en": "Water with the copper can. Feed with cakes of rapeseed meal. Make the pot glass, and the roots show, circling the wall." },
+    { "clip": "08-shelf", "ja": "棚の樹をクリックすると卓へ。入れ替わる樹は、互いをよけて運ばれます。", "en": "Click a tree on the shelf to bring it to the table. Trees changing places pass around each other." },
+    { "clip": "09-seasons", "ja": "季節は巡ります。夏の緑、秋の紅葉、そして冬枯れ。予定に任せた一年を、先に確かめることもできます。", "en": "The seasons turn: summer green, autumn colour, bare winter. You can check a year under your schedule in advance." },
+    { "clip": "10-garden", "ja": "庭には竹林と石灯籠。夏の夕暮れには蛍が飛び、行灯が部屋を照らします。", "en": "Outside, a bamboo grove and a stone lantern. On a summer evening fireflies drift, and the paper lantern lights the room." },
+    { "clip": "11-photo", "ja": "写真を撮って写真帖へ。気に入った一枚は、壁に掛けられます。", "en": "Take a photograph for the book. Hang a favourite on the wall." },
+    { "clip": "12-outro", "ja": "一期一会。盆栽シミュレーター、第一版。", "en": "One time, one meeting. Bonsai simulator, version one." }
+  ]
+}

@@ -1,9 +1,9 @@
-// The simulator itself: scene, input, the collection of trees, pruning,
+// The simulator itself: scene, input, the collection of trees, the tools,
 // clippings, care and time.
 
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Vector2, Vector3, Color, Ray, Plane,
-  PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace, PMREMGenerator,
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Vector2, Vector3, Color, Ray, Plane, MOUSE, TOUCH,
+  PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace, PMREMGenerator, CanvasTexture,
   type Material, type WebGLRenderTarget, type InstancedMesh
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -13,25 +13,32 @@ import { SPECIES, type SpeciesId, type StyleId, type Season } from './species'
 import { subtree, type TNode } from './tree'
 import { buildWood, type Wood } from './treeMesh'
 import { dropTexture } from './textures'
-import { buildRoom, tableSpot, FLOOR, TABLE, BASKET, CAN_REST, SHELF, MAX_TABLE, type Room } from './room'
+import { buildRoom, tableSpot, FLOOR, TABLE, BASKET, CAN_REST, SHELF, MAX_TABLE, TOOL_ROLL, type Room } from './room'
 import { Body, type World } from './physics'
 import { BonsaiAudio } from './audio'
-import { Shears, WateringCan, cutMarker, type PotTarget } from './tools'
+import { ToolKit, WateringCan, cutMarker, TOOL_ORDER, TOOL_REACH, type PotTarget } from './tools'
 import { TreeAssets } from './assets'
 import { Specimen, type SpecimenData } from './specimen'
+import { disposePotSurfaces } from './pot'
+import { Thumbnailer } from './thumbs'
 import {
   stepCare, runSchedule, pour, feed, waterUse, lightScore, outlook, newCare, defaultSchedule, seasonOf,
   SEASON_DAYS, YEAR_DAYS, DRY_AT, type Schedule, type Outlook
 } from './care'
-import { loadGame, saveGame, defaultSettings, type Settings, type SaveData } from './store'
+import {
+  loadGame, saveGame, saveLocal, keepStorage, addPhoto, getPhoto, defaultSettings,
+  type Settings, type SaveData, type ToolId
+} from './store'
 
 export const MAX_TREES = MAX_TABLE + SHELF.length
+export const VERSION = '1.0'
 
 export interface TreeInfo {
   id: number
   species: SpeciesId
   style: StyleId
   where: 'table' | 'shelf'
+  slot: number
   moisture: number
   nutrients: number
   cakes: number
@@ -46,9 +53,22 @@ export interface TreeInfo {
   use: number
   dryIn: number
   light: number
+  loose: boolean
+  tied: boolean
+  weeds: number
+  glass: boolean
+  /** Changes when the tree does, so pictures of it know to be redrawn. */
+  stamp: string
 }
 
 export interface Message { key: string, args?: Record<string, string | number> }
+/** Something that happened, for the activity feed. */
+export interface Event extends Message { id: number, day: number }
+
+export type HoverInfo =
+  | { kind: 'cut', share: number, ok: boolean, saw: number, look: boolean }
+  | { kind: 'shelf' | 'turn' | 'can' | 'piece' | 'soil' | 'stone' | 'weed' | 'wire' }
+  | { kind: 'tool', tool: ToolId }
 
 export interface GameState {
   day: number
@@ -63,13 +83,15 @@ export interface GameState {
   tidied: number
   clippings: number
   hint: Message | null
-  /** Something that just happened, shown briefly. */
-  note: Message | null
+  events: Event[]
   /** What the pointer is over. */
-  hover: { kind: 'cut', share: number } | { kind: 'shelf' | 'turn' | 'can' | 'piece' } | null
+  hover: HoverInfo | null
   canUndo: boolean
   schedule: Schedule
   settings: Settings
+  wallPhoto: number
+  /** Whether the browser has agreed to keep the saved garden. */
+  kept: boolean
 }
 
 interface Piece {
@@ -91,10 +113,17 @@ type Hover =
   | { kind: 'turn', spec: Specimen }
   | { kind: 'shelf', spec: Specimen }
   | { kind: 'can' }
+  | { kind: 'tool', tool: ToolId }
+  | { kind: 'soil', spec: Specimen, x: number, z: number, point: Vector3 }
+  | { kind: 'stone', spec: Specimen, index: number, point: Vector3 }
+  | { kind: 'weed', spec: Specimen, index: number, point: Vector3 }
+  | { kind: 'wire', spec: Specimen }
 
 const DAY_SECONDS = 12
 const UP = new Vector3(0, 1, 0)
 const STARTERS: Array<[SpeciesId, StyleId | 'random']> = [['pine', 'moyogi'], ['maple', 'random'], ['juniper', 'random']]
+/** The camera's look-at point may not leave this box, which is the room less a margin. */
+const ROOM = { x0: -3.6, x1: 4.3, y0: -0.4, y1: 3.0, z0: -4.3, z1: 3.3 }
 
 export class BonsaiGame {
   readonly state: GameState
@@ -105,21 +134,24 @@ export class BonsaiGame {
   private camera: PerspectiveCamera
   private controls: OrbitControls
   private assets = new TreeAssets()
+  private thumbs: Thumbnailer
   private room: Room
   private trees: Specimen[] = []
   private nextId = 1
+  private nextEvent = 1
   private dayF = 0
   private pieces: Piece[] = []
   private undos: Array<{ spec: Specimen, piece: Piece, undo: () => boolean }> = []
   private world: World = { floor: FLOOR, boxes: [], pots: [], limbs: [] }
   private worldDirty = true
-  private shears = new Shears()
+  private kit = new ToolKit(TOOL_ROLL)
   private marker = cutMarker()
   private can: WateringCan
   private pots: PotTarget[] = []
   private hover: Hover | null = null
   private drag: { piece: Piece, plane: Plane } | null = null
-  private turn: { spec: Specimen, x: number, yaw: number } | null = null
+  private turn: { spec: Specimen, x: number, yaw: number, moved: boolean } | null = null
+  private sawing: { hover: Extract<Hover, { kind: 'cut' }>, progress: number, x: number, y: number, dir: number, sound: number } | null = null
   private strip = false
   private pointer = new Vector2(-9, -9)
   private pointerInside = false
@@ -134,8 +166,9 @@ export class BonsaiGame {
   private stateTimer = 0
   private saveTimer = 0
   private dirty = false
-  private noteUntil = 0
   private camGoal: { target: Vector3, pos: Vector3 | null } | null = null
+  /** The tree the camera is on, or -1 when it is standing back from the table. */
+  private camTree = -1
   private onState: (s: GameState) => void
   private pmrem: PMREMGenerator
   private env: WebGLRenderTarget | null = null
@@ -145,12 +178,20 @@ export class BonsaiGame {
   private shadowEvery = 1
   private disposed = false
 
-  constructor (container: HTMLElement, onState: (s: GameState) => void) {
+  /** Read what was saved, then build the room. */
+  static async create (container: HTMLElement, onState: (s: GameState) => void): Promise<BonsaiGame> {
+    const saved = await loadGame()
+    const game = new BonsaiGame(container, onState, saved)
+    void keepStorage().then((ok) => { game.state.kept = ok })
+    return game
+  }
+
+  private constructor (container: HTMLElement, onState: (s: GameState) => void, saved: SaveData | null) {
     this.container = container
     this.onState = onState
     this.state = {
       day: 0, season: 'spring', sun: 0.75, speed: 1, music: false, focus: -1, trees: [], onTable: 0, cuts: 0, tidied: 0, clippings: 0,
-      hint: null, note: null, hover: null, canUndo: false, schedule: defaultSchedule(), settings: defaultSettings()
+      hint: null, events: [], hover: null, canUndo: false, schedule: defaultSchedule(), settings: defaultSettings(), wallPhoto: -1, kept: false
     }
 
     const renderer = this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -175,24 +216,30 @@ export class BonsaiGame {
 
     this.camera = new PerspectiveCamera(36, 1, 0.05, 80)
     this.camera.position.set(1.25, 1.3, 2.75)
-    this.controls = new OrbitControls(this.camera, renderer.domElement)
-    this.controls.enableDamping = true
-    this.controls.dampingFactor = 0.08
-    this.controls.enablePan = false
-    this.controls.minDistance = 1.1
-    this.controls.maxDistance = 6.6
-    this.controls.minPolarAngle = 0.12 * Math.PI
-    this.controls.maxPolarAngle = 0.54 * Math.PI
-    this.controls.rotateSpeed = 0.6
-    this.controls.zoomSpeed = 0.7
-    this.controls.autoRotate = true
-    this.controls.autoRotateSpeed = 0.3
-    this.controls.target.set(0, 0.7, 0)
-    this.controls.addEventListener('start', this.onOrbit)
+    const c = this.controls = new OrbitControls(this.camera, renderer.domElement)
+    c.enableDamping = true
+    c.dampingFactor = 0.08
+    // Left drag turns the view, right or middle drag slides it, the wheel leans in.
+    c.enablePan = true
+    c.screenSpacePanning = true
+    c.panSpeed = 0.8
+    c.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.PAN }
+    c.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN }
+    c.minDistance = 0.9
+    c.maxDistance = 6.6
+    c.minPolarAngle = 0.1 * Math.PI
+    c.maxPolarAngle = 0.56 * Math.PI
+    c.rotateSpeed = 0.6
+    c.zoomSpeed = 0.7
+    c.autoRotate = true
+    c.autoRotateSpeed = 0.25
+    c.target.set(0, 0.7, 0)
+    c.addEventListener('start', this.onOrbit)
 
     this.room = buildRoom(7, this.assets.uniforms)
     this.can = new WateringCan(CAN_REST, dropTexture())
-    this.scene.add(this.room.group, this.shears.group, this.marker, this.can.group, this.can.spray)
+    this.thumbs = new Thumbnailer(renderer, this.assets)
+    this.scene.add(this.room.group, this.kit.hand, this.kit.roll, this.kit.sawdust, this.marker, this.can.group, this.can.spray)
 
     const el = renderer.domElement
     el.addEventListener('pointermove', this.onMove)
@@ -204,7 +251,7 @@ export class BonsaiGame {
     window.addEventListener('pagehide', this.onHide)
 
     this.setSun(this.state.sun)
-    this.restore(loadGame())
+    this.restore(saved)
     this.resize()
     this.frameAll(false)
     this.last = performance.now()
@@ -226,6 +273,10 @@ export class BonsaiGame {
         try { this.adopt(t) } catch (e) { console.error('A saved tree could not be restored', e) }
       }
       s.focus = this.trees.some(t => t.id === d.focus) ? d.focus : -1
+      if (typeof d.wallPhoto === 'number' && d.wallPhoto >= 0) { void this.hangPhoto(d.wallPhoto) }
+    } else {
+      // A new garden looks after itself until its owner decides otherwise.
+      s.schedule = { ...defaultSchedule(), water: 'dry', feed: 'days', feedEvery: 40 }
     }
     if (!this.trees.length) {
       STARTERS.forEach(([species, style], i) => {
@@ -238,21 +289,26 @@ export class BonsaiGame {
     this.pushState()
   }
 
-  private fresh (species: SpeciesId, style: StyleId | 'random', where: 'table' | 'shelf', slot: number): SpecimenData {
-    const seed = Math.floor(Math.random() * 1e9)
-    if (style === 'random') {
-      const r = makeRng(seed ^ 0x9e3779b9)
-      const w = SPECIES[species].styles
-      const ids = Object.keys(w) as StyleId[]
-      let total = 0
-      for (const id of ids) { total += w[id] as number }
-      let roll = r() * total
-      style = ids[0] as StyleId
-      for (const id of ids) { roll -= w[id] as number; if (roll <= 0) { style = id; break } }
-    }
+  private pickStyle (species: SpeciesId, seed: number): StyleId {
+    const r = makeRng(seed ^ 0x9e3779b9)
+    const w = SPECIES[species].styles
+    const ids = Object.keys(w) as StyleId[]
+    let total = 0
+    for (const id of ids) { total += w[id] as number }
+    let roll = r() * total
+    for (const id of ids) { roll -= w[id] as number; if (roll <= 0) { return id } }
+    return ids[0] as StyleId
+  }
+
+  /** The style a species would choose for itself with this seed. */
+  styleFor (species: SpeciesId, style: StyleId | 'random', seed: number): StyleId {
+    return style === 'random' ? this.pickStyle(species, seed) : style
+  }
+
+  private fresh (species: SpeciesId, style: StyleId | 'random', where: 'table' | 'shelf', slot: number, seed = Math.floor(Math.random() * 1e9)): SpecimenData {
     const care = newCare()
     care.lastWater = care.lastFeed = this.state.day
-    return { id: this.nextId++, species, style, seed, yaw: 0, where, slot, care, cuts: 0, born: this.state.day }
+    return { id: this.nextId++, species, style: this.styleFor(species, style, seed), seed, yaw: 0, where, slot, care, cuts: 0, born: this.state.day }
   }
 
   private adopt (d: SpecimenData): Specimen {
@@ -265,16 +321,26 @@ export class BonsaiGame {
   private spec (id: number) { return this.trees.find(t => t.id === id) }
   private table () { return this.trees.filter(t => t.where === 'table').sort((a, b) => a.slot - b.slot) }
 
-  /** Put every tree where it belongs. */
-  private layout (animate: boolean) {
+  /**
+   * Put every tree where it belongs. `sides` says which way a tree's path
+   * should bow, so that two changing places go round each other.
+   */
+  private layout (animate: boolean, sides?: Map<Specimen, number>) {
     const table = this.table()
-    table.forEach((t, i) => { t.slot = i; t.place(tableSpot(i, table.length), animate) })
+    table.forEach((t, i) => {
+      t.slot = i
+      const side = sides?.get(t) ?? 0
+      t.place(tableSpot(i, table.length), animate, side, side ? 0.3 : 0)
+    })
     for (const t of this.trees) {
-      if (t.where === 'shelf') { t.place(SHELF[t.slot] as Vector3, animate) }
+      if (t.where === 'shelf') {
+        const side = sides?.get(t) ?? 0
+        t.place(SHELF[t.slot] as Vector3, animate, side, side ? 0.3 : 0)
+      }
     }
     this.state.onTable = table.length
     this.worldDirty = true
-    this.dirty = true
+    this.saveSoon()
   }
 
   private freeShelf (): number {
@@ -286,18 +352,17 @@ export class BonsaiGame {
 
   /** Grow a new tree. It goes on the table if there is room, otherwise on the shelf. */
   addTree (opts: { species?: SpeciesId, style?: StyleId | 'random', seed?: number }): boolean {
-    if (this.trees.length >= MAX_TREES) { this.note('full'); return false }
+    if (this.trees.length >= MAX_TREES) { this.log('full'); return false }
     const onTable = this.table().length < MAX_TABLE
-    const d = this.fresh(opts.species ?? 'pine', opts.style ?? 'random', onTable ? 'table' : 'shelf', onTable ? 99 : this.freeShelf())
-    if (opts.seed !== undefined) { d.seed = opts.seed }
+    const d = this.fresh(opts.species ?? 'pine', opts.style ?? 'random', onTable ? 'table' : 'shelf', onTable ? 99 : this.freeShelf(), opts.seed)
     const spec = this.adopt(d)
-    // It arrives from the alcove side, carried in.
+    // It is carried in from the alcove side.
     spec.group.position.set(-3.5, 0.2, -3.2)
-    this.layout(true)
+    this.layout(true, new Map([[spec, 1]]))
     this.audio.slide()
     this.state.focus = spec.id
-    this.frameAll(true)
-    if (!onTable) { this.note('toShelf') }
+    if (onTable) { this.frameAll(true) }
+    this.log(onTable ? 'grew' : 'toShelf', { species: d.species })
     this.pushState()
     return true
   }
@@ -308,28 +373,32 @@ export class BonsaiGame {
     this.trees = this.trees.filter(t => t !== spec)
     this.undos = this.undos.filter(u => u.spec !== spec)
     if (this.hover && 'spec' in this.hover && this.hover.spec === spec) { this.hover = null; this.showHover() }
+    this.log('gave', { species: spec.speciesId })
     spec.dispose()
     this.layout(true)
     if (this.state.focus === id) { this.state.focus = (this.table()[0] ?? this.trees[0])?.id ?? -1 }
-    this.frameAll(true)
     this.pushState()
   }
 
   /** Carry a tree between the shelf and the table. */
   moveTree (id: number, to: 'table' | 'shelf') {
     const spec = this.spec(id)
-    if (!spec || spec.where === to) { return }
+    if (!spec || spec.where === to || spec.moving) { return }
+    const sides = new Map<Specimen, number>([[spec, 1]])
     if (to === 'shelf') {
       const slot = this.freeShelf()
-      if (slot < 0) { this.note('shelfFull'); return }
+      if (slot < 0) { this.log('shelfFull'); return }
       spec.where = 'shelf'; spec.slot = slot
       if (this.state.focus === id) { this.state.focus = this.table()[0]?.id ?? id }
     } else {
       const table = this.table()
       if (table.length >= MAX_TABLE) {
-        // The table is full: the tree being worked on changes places with it.
+        // The table is full: the tree being worked on changes places with it,
+        // each going round the other.
         const out = this.spec(this.state.focus)?.where === 'table' ? this.spec(this.state.focus) as Specimen : table[table.length - 1] as Specimen
         out.where = 'shelf'; const s = spec.slot; spec.slot = out.slot; out.slot = s
+        out.stale = true
+        sides.set(out, 1)
       } else {
         spec.slot = 99
       }
@@ -338,8 +407,23 @@ export class BonsaiGame {
     }
     spec.stale = true
     this.audio.start(); this.audio.slide()
-    this.layout(true)
-    this.frameAll(true)
+    this.layout(true, sides)
+    this.log(to === 'table' ? 'toTable' : 'toShelfMove', { species: spec.speciesId })
+    this.pushState()
+  }
+
+  /** Move a tree one place along the table, changing places with its neighbour. */
+  shiftOnTable (id: number, by: number) {
+    const table = this.table()
+    const i = table.findIndex(t => t.id === id)
+    const j = i + by
+    if (i < 0 || j < 0 || j >= table.length) { return }
+    const a = table[i] as Specimen; const b = table[j] as Specimen
+    if (a.moving || b.moving) { return }
+    a.slot = j; b.slot = i
+    this.audio.start(); this.audio.slide()
+    // Both bow to their own left, which puts one in front and one behind.
+    this.layout(true, new Map([[a, 1], [b, 1]]))
     this.pushState()
   }
 
@@ -350,25 +434,34 @@ export class BonsaiGame {
     this.state.focus = id
     if (look) {
       this.controls.autoRotate = false
+      this.camTree = id
       const target = spec.mid(new Vector3())
       if (spec.where === 'shelf') {
         this.camGoal = { target, pos: new Vector3(target.x - 0.9, target.y + 0.9, target.z + 3.6) }
       } else {
-        const off = this.camera.position.clone().sub(this.controls.target).setLength(2.9)
+        const off = this.camera.position.clone().sub(this.controls.target).setLength(2.7)
         this.camGoal = { target, pos: target.clone().add(off) }
       }
     }
     this.pushState()
   }
 
+  /** Look at the nth tree: 1 to 3 across the table, then the shelf. */
+  focusNumber (n: number) {
+    const order = [...this.table(), ...this.trees.filter(t => t.where === 'shelf').sort((a, b) => a.slot - b.slot)]
+    const t = order[n - 1]
+    if (t) { this.setFocus(t.id, true) }
+  }
+
   /** Stand back far enough to see everything on the table. */
   frameAll (animate: boolean) {
+    this.camTree = -1
     const table = this.table()
     const n = Math.max(1, table.length)
     let y = 0.7
     if (table.length) {
       y = 0
-      for (const t of table) { y += t.pot.soilY + t.centre.y }
+      for (const t of table) { y += t.pot.baseY + t.centre.y }
       y /= table.length
     }
     const target = new Vector3(0, y, -0.2)
@@ -382,18 +475,26 @@ export class BonsaiGame {
     }
   }
 
-  /** Turn to look at the shelf. */
+  /** Turn to look at the shelf, or out at the garden. */
   viewShelf () {
+    this.camTree = -1
     this.controls.autoRotate = false
-    const target = new Vector3(2.6, 0.75, -3.7)
-    this.camGoal = { target, pos: new Vector3(1.2, 1.9, 2.4) }
+    this.camGoal = { target: new Vector3(2.6, 0.75, -3.7), pos: new Vector3(1.2, 1.9, 2.4) }
+  }
+
+  viewGarden () {
+    this.camTree = -1
+    this.controls.autoRotate = false
+    // Stand at the near corner of the table, clear of the trees on it, and look out.
+    this.camGoal = { target: new Vector3(-4.6, 0.5, -0.6), pos: new Vector3(-1.2, 1.3, 1.6) }
   }
 
   rotate (id: number, by: number) {
     const spec = this.spec(id)
     if (!spec) { return }
     spec.setYaw(spec.yaw + by)
-    this.worldDirty = true; this.dirty = true
+    this.worldDirty = true
+    this.saveSoon()
   }
 
   // ------------------------------------------------------------ public controls
@@ -401,7 +502,7 @@ export class BonsaiGame {
   setSun (v: number) {
     this.state.sun = clamp(v)
     this.room.setSun(this.state.sun)
-    this.assets.uniforms.uSun.value = lerp(0, 1, this.state.sun)
+    this.assets.uniforms.uSun.value = this.state.sun
     // The room has changed: photograph it again for the reflections, shortly.
     this.envTimer = 0.35
     this.dirty = true
@@ -413,22 +514,44 @@ export class BonsaiGame {
     Object.assign(this.state.schedule, s)
     this.state.schedule.waterEvery = clamp(Math.round(this.state.schedule.waterEvery), 1, 60)
     this.state.schedule.feedEvery = clamp(Math.round(this.state.schedule.feedEvery), 5, 120)
-    this.dirty = true
+    this.saveSoon()
     this.pushState()
   }
 
   setSettings (s: Partial<Settings>) {
+    const guide = this.state.settings.guide
     Object.assign(this.state.settings, s)
-    this.applySettings()
-    this.dirty = true
+    this.applySettings(guide !== this.state.settings.guide)
+    this.saveSoon()
     this.pushState()
   }
 
-  private applySettings () {
+  private applySettings (redraw = true) {
     const st = this.state.settings
     this.audio.setWaterSound(st.waterSound)
     this.can.shown = st.showCan
-    for (const t of this.trees) { t.stale = true }
+    this.room.setTableWood(st.tableWood)
+    if (this.kit.active !== st.tool) { this.kit.select(st.tool) }
+    if (redraw) { for (const t of this.trees) { t.stale = true } }
+  }
+
+  /** Take up another tool from the roll. */
+  setTool (tool: ToolId) {
+    if (this.state.settings.tool === tool) { return }
+    this.state.settings.tool = tool
+    this.kit.select(tool)
+    this.audio.start(); this.audio.click()
+    this.hover = null; this.showHover()
+    this.saveSoon()
+    this.pushState()
+  }
+
+  /** Make a pot glass to see the roots, or put it back. */
+  setGlass (id: number, on: boolean) {
+    const spec = this.spec(id)
+    if (!spec) { return }
+    spec.setGlass(on)
+    this.pushState()
   }
 
   setMusic (on: boolean) {
@@ -461,6 +584,7 @@ export class BonsaiGame {
       pour(spec.care, this.state.day)
       this.audio.click()
     }
+    this.log('wateredOne', { species: spec.speciesId })
     this.dirty = true
   }
 
@@ -472,7 +596,7 @@ export class BonsaiGame {
       if (t.where === 'shelf' || !this.state.settings.waterAnim) { pour(t.care, this.state.day) }
     }
     if (this.state.settings.waterAnim && !this.can.busy) { this.can.pour(table.map(t => t.id), this.camera) }
-    this.note('watered', { n: this.trees.length })
+    this.log('watered', { n: this.trees.length })
     this.dirty = true
   }
 
@@ -482,6 +606,7 @@ export class BonsaiGame {
     this.audio.start(); this.audio.pat()
     feed(spec.care, this.state.day)
     spec.pot.setCakes(spec.care.cakes)
+    this.log('fedOne', { species: spec.speciesId })
     this.dirty = true
     this.pushState()
   }
@@ -489,7 +614,7 @@ export class BonsaiGame {
   feedAll () {
     this.audio.start(); this.audio.pat()
     for (const t of this.trees) { feed(t.care, this.state.day); t.pot.setCakes(t.care.cakes) }
-    this.note('fed', { n: this.trees.length })
+    this.log('fed', { n: this.trees.length })
     this.dirty = true
     this.pushState()
   }
@@ -503,6 +628,7 @@ export class BonsaiGame {
       p.state = 'sweep'; p.t = -i * 0.1; p.from.copy(p.body.pos); p.body.held = false
       i++
     }
+    if (i) { this.log('swept', { n: i }) }
     this.undos = []
   }
 
@@ -515,10 +641,12 @@ export class BonsaiGame {
       this.pieces = this.pieces.filter(p => p !== u.piece)
       u.spec.cuts = Math.max(0, u.spec.cuts - 1)
       u.spec.rebuild(this.state.settings.guide)
-      this.worldDirty = true; this.dirty = true
+      this.worldDirty = true
+      this.saveSoon()
       this.audio.click()
+      this.log('undone')
     } else {
-      this.note('tooLate')
+      this.log('tooLate')
     }
     this.pushState()
   }
@@ -530,22 +658,75 @@ export class BonsaiGame {
     return out
   }
 
-  /** The current view as a PNG, without the tools. */
-  photo (): string {
-    const tools = [this.shears.group.visible, this.marker.visible]
-    this.shears.group.visible = false; this.marker.visible = false
-    for (const t of this.trees) { t.highlight(null) }
+  /** Measurements of one tree. */
+  info (id: number) {
+    const t = this.spec(id)
+    return t ? { ...t.measure(), lean: t.lean, shape: t.pot.shape, seed: t.seed } : null
+  }
+
+  /** A small picture of a tree that could be grown. */
+  preview (species: SpeciesId, style: StyleId, seed: number) { return this.thumbs.preview(species, style, seed, this.state.season) }
+  /** A small picture of a tree in the collection. */
+  portrait (id: number, stamp: string) {
+    const t = this.spec(id)
+    return t ? this.thumbs.portrait(t, stamp) : Promise.resolve('')
+  }
+
+  private draw (clean: boolean) {
+    const tools = [this.kit.hand.visible, this.marker.visible]
+    if (clean) {
+      this.kit.hand.visible = false; this.marker.visible = false
+      for (const t of this.trees) { t.highlight(null) }
+    }
     this.renderer.render(this.scene, this.camera)
-    const url = this.renderer.domElement.toDataURL('image/png')
-    this.shears.group.visible = tools[0] as boolean; this.marker.visible = tools[1] as boolean
-    return url
+    this.kit.hand.visible = tools[0] as boolean; this.marker.visible = tools[1] as boolean
+  }
+
+  /** Photograph the view and keep it in the photo book. Resolves to the photo's number. */
+  async takePhoto (): Promise<number> {
+    this.audio.start(); this.audio.shutter()
+    this.draw(true)
+    const canvas = this.renderer.domElement
+    // Keep photographs to a sensible size however large the window is.
+    const scale = Math.min(1, 1600 / canvas.width)
+    const out = document.createElement('canvas')
+    out.width = Math.round(canvas.width * scale); out.height = Math.round(canvas.height * scale)
+    ;(out.getContext('2d') as CanvasRenderingContext2D).drawImage(canvas, 0, 0, out.width, out.height)
+    const blob = await new Promise<Blob | null>(resolve => out.toBlob(resolve, 'image/jpeg', 0.9))
+    if (!blob) { return -1 }
+    const f = this.spec(this.state.focus)
+    const id = await addPhoto({ at: Date.now(), day: this.state.day, title: f ? f.speciesId : '', blob })
+    this.log(id >= 0 ? 'photo' : 'photoFailed')
+    return id
+  }
+
+  /** Hang a photograph from the book in the frame on the wall; -1 takes it down. */
+  async hangPhoto (id: number) {
+    this.state.wallPhoto = id
+    if (id < 0) { this.room.setWallPhoto(null); this.saveSoon(); this.pushState(); return }
+    const p = await getPhoto(id)
+    if (!p || this.disposed) { this.state.wallPhoto = -1; return }
+    const bitmap = await createImageBitmap(p.blob)
+    // Crop to the frame, which is three by two.
+    const c = document.createElement('canvas')
+    c.width = 768; c.height = 512
+    const want = c.width / c.height; const have = bitmap.width / bitmap.height
+    const sw = have > want ? bitmap.height * want : bitmap.width
+    const sh = have > want ? bitmap.height : bitmap.width / want
+    ;(c.getContext('2d') as CanvasRenderingContext2D).drawImage(bitmap, (bitmap.width - sw) / 2, (bitmap.height - sh) / 2, sw, sh, 0, 0, c.width, c.height)
+    const tex = new CanvasTexture(c)
+    tex.colorSpace = SRGBColorSpace
+    this.room.setWallPhoto(tex)
+    this.envTimer = 0.3
+    this.saveSoon()
+    this.pushState()
   }
 
   setActive (on: boolean) {
     if (on === this.active) { return }
     this.active = on
     if (on && !this.disposed) { this.last = performance.now(); this.raf = requestAnimationFrame(this.frame) }
-    if (!on) { this.audio.setWater(0); this.save() }
+    if (!on) { this.audio.setWater(0); void this.save() }
   }
 
   resize () {
@@ -557,22 +738,34 @@ export class BonsaiGame {
     this.camera.aspect = w / h
     // Keep the whole tree in view in a tall, narrow frame.
     this.camera.fov = w / h < 0.8 ? 56 : w / h < 1.2 ? 44 : 36
+    // The controls cover the bottom of the frame, so the picture is drawn a
+    // little high: what the camera looks at sits above the middle, and the
+    // front of the table, with the tool roll on it, stays in sight.
+    this.camera.setViewOffset(w, h, 0, Math.round(h * 0.085), w, h)
     this.camera.updateProjectionMatrix()
   }
 
-  save () {
-    if (this.disposed || !this.trees.length) { return }
+  private snapshot (): SaveData {
     const s = this.state
-    saveGame({
-      v: 1, day: this.dayF, sun: s.sun, speed: s.speed, focus: s.focus, nextId: this.nextId, tidied: s.tidied,
-      schedule: s.schedule, settings: s.settings, trees: this.trees.map(t => t.data())
-    })
-    this.dirty = false
-    this.saveTimer = 0
+    return {
+      v: 2, at: Date.now(), day: this.dayF, sun: s.sun, speed: s.speed, focus: s.focus, nextId: this.nextId, tidied: s.tidied,
+      schedule: s.schedule, settings: s.settings, wallPhoto: s.wallPhoto, trees: this.trees.map(t => t.data())
+    }
   }
 
+  /** Write the garden to the browser's storage. */
+  async save (): Promise<boolean> {
+    if (this.disposed || !this.trees.length) { return false }
+    this.dirty = false
+    this.saveTimer = 0
+    return saveGame(this.snapshot())
+  }
+
+  /** Something worth keeping has changed: save within a couple of seconds. */
+  private saveSoon () { this.dirty = true; this.saveTimer = Math.max(this.saveTimer, 13) }
+
   dispose () {
-    this.save()
+    if (this.trees.length) { saveLocal(this.snapshot()); void saveGame(this.snapshot()) }
     this.disposed = true
     cancelAnimationFrame(this.raf)
     const el = this.renderer.domElement
@@ -589,13 +782,98 @@ export class BonsaiGame {
     this.controls.dispose()
     this.audio.dispose()
     this.room.dispose()
+    this.thumbs.dispose()
     this.assets.dispose()
-    this.shears.dispose(); this.can.dispose()
+    disposePotSurfaces()
+    this.kit.dispose(); this.can.dispose()
     this.marker.geometry.dispose(); (this.marker.material as Material).dispose()
     this.env?.dispose()
     this.pmrem.dispose()
     this.renderer.dispose()
     el.remove()
+  }
+
+  // ------------------------------------------------------------ the branch view
+
+  /**
+   * A diagram of a tree's structure for the branch view. It is not a picture
+   * of the tree: every limb is drawn straight, and each side branch is laid
+   * flat to the left or right of the limb it leaves, so nothing hides behind
+   * anything else. Lengths and thicknesses are the real ones.
+   *
+   * Eight numbers a segment: both ends, thickness, flags (1 leafy, 2 dead,
+   * 4 this year's overlong growth, 8 the first segment of a side branch),
+   * the node's id, and the id of the node where its limb begins (-1 on a trunk).
+   * With `under`, only the part of the tree beyond that node is returned.
+   */
+  diagram (id: number, under = -1): Float64Array {
+    const spec = this.spec(id)
+    if (!spec) { return new Float64Array(0) }
+    const out: number[] = []
+    const spread = [0, 1.08, 0.74, 0.54, 0.46]
+    const stack: Array<{ n: TNode, x: number, y: number, ang: number, limb: number, show: boolean }> = [{ n: spec.tree.root, x: 0, y: 0, ang: 0, limb: -1, show: under < 0 }]
+    while (stack.length) {
+      const f = stack.pop() as { n: TNode, x: number, y: number, ang: number, limb: number, show: boolean }
+      let sides = 0
+      f.n.children.forEach((c, i) => {
+        // The first child carries the limb on in a straight line; the others leave it, alternately left and right.
+        const side = i === 0 ? 0 : ((f.n.index + sides++) % 2 ? 1 : -1)
+        const ang = f.ang + side * (spread[Math.min(4, Math.max(1, c.order))] as number)
+        const len = c.pos.distanceTo(f.n.pos)
+        const x = f.x + Math.sin(ang) * len; const y = f.y + Math.cos(ang) * len
+        const limb = i === 0 ? f.limb : c.id
+        const show = f.show || c.id === under
+        if (show && c.pos.y >= 0) {
+          out.push(f.x, f.y, x, y, (c.radius + f.n.radius) / 2, (c.leafy ? 1 : 0) + (c.dead ? 2 : 0) + (c.ext > 2 ? 4 : 0) + (i > 0 && f.n.parent ? 8 : 0), c.id, f.n.parent ? limb : -1)
+        }
+        stack.push({ n: c, x, y, ang, limb: f.n.parent ? limb : -1, show })
+      })
+    }
+    return Float64Array.from(out)
+  }
+
+  /**
+   * The limb worth zooming in on for a node: the branch it belongs to, or,
+   * if that is only a twig, the branch the twig grows from. Returns the id
+   * of the limb's first node, or -1 for the trunk.
+   */
+  limbOf (id: number, node: number, atLeast = 14): number {
+    const spec = this.spec(id)
+    let n = spec?.wood.nodes.find(x => x.id === node)
+    if (!spec || !n) { return -1 }
+    for (;;) {
+      // Back to where this limb leaves its parent.
+      while (n.parent && n.parent.children[0] === n) { n = n.parent }
+      const p: TNode | null = n.parent
+      if (!p || !p.parent) { return -1 }
+      // Big enough to be worth a view of its own, or already a main branch.
+      let up: TNode = p
+      while (up.parent && up.parent.children[0] === up) { up = up.parent }
+      if (subtree(n).length >= atLeast || !up.parent || !up.parent.parent) { return n.id }
+      n = p
+    }
+  }
+
+  /** Point the tool at a place on a branch chosen in the branch view. `node` is the node's id. */
+  aim (id: number, node: number, t: number) {
+    const spec = this.spec(id)
+    const n = node < 0 ? undefined : spec?.wood.nodes.find(x => x.id === node)
+    if (!spec || !n || !n.parent || !n.parent.parent || spec.where !== 'table') { this.hover = null; this.showHover(); return }
+    const p = n.parent
+    this.hover = { kind: 'cut', spec, node: n, t, radius: lerp(p.radius, n.radius, t), point: spec.toWorld(p.pos.clone().lerp(n.pos, t)) }
+    this.showHover()
+  }
+
+  /** Cut where the tool is aimed. With the saw this goes straight through. */
+  fire () {
+    const h = this.hover
+    if (h && h.kind === 'cut') { this.tryCut(h, true) }
+  }
+
+  /** Node under the pointer in the room, for the branch view to mark. */
+  aimed (): { id: number, node: number, radius: number, share: number, ok: boolean } | null {
+    const h = this.hover
+    return h && h.kind === 'cut' ? { id: h.spec.id, node: h.node.id, radius: h.radius, share: h.spec.leafShare(h.node), ok: this.reaches(h) } : null
   }
 
   /** Hooks for automated checks. */
@@ -635,9 +913,30 @@ export class BonsaiGame {
       this.camera.position.set(t.x + dist * Math.sin(polar) * Math.sin(az), t.y + dist * Math.cos(polar), t.z + dist * Math.sin(polar) * Math.cos(az))
       this.controls.update()
     },
+    /** Glide the camera to a view, for filming. */
+    fly: (az: number, polar: number, dist: number, target: [number, number, number]) => {
+      this.controls.autoRotate = false
+      const t = new Vector3(...target)
+      this.camGoal = { target: t, pos: new Vector3(t.x + dist * Math.sin(polar) * Math.sin(az), t.y + dist * Math.cos(polar), t.z + dist * Math.sin(polar) * Math.cos(az)) }
+    },
+    orbit: (speed: number) => { this.camGoal = null; this.controls.autoRotate = speed !== 0; this.controls.autoRotateSpeed = speed },
+    piece: () => {
+      const p = this.pieces.find(x => x.state === 'free')
+      return p ? this.toScreen(p.body.pos.clone()) : null
+    },
+    basket: () => this.toScreen(new Vector3(BASKET.x, BASKET.h + 0.25, BASKET.z)),
+    weed: (id?: number) => {
+      const t = this.spec(id ?? this.state.focus) as Specimen
+      t.setWeeds([...t.weeds, { x: t.pot.hx * 0.45, z: t.pot.hz * 0.3, s: 1 }, { x: -t.pot.hx * 0.4, z: t.pot.hz * 0.45, s: 0.8 }])
+    },
     project: (n: TNode, id?: number) => this.toScreen((this.spec(id ?? this.state.focus) as Specimen).toWorld(n.pos.clone())),
     screen: (x: number, y: number, z: number) => this.toScreen(new Vector3(x, y, z)),
-    can: () => this.toScreen(this.can.centre.clone())
+    can: () => this.toScreen(this.can.centre.clone()),
+    tool: (id: ToolId) => this.toScreen(this.kit.slot(id, new Vector3())),
+    soil: (id?: number, x = 0.2, z = 0.1) => {
+      const t = this.spec(id ?? this.state.focus) as Specimen
+      return this.toScreen(t.potToWorld(new Vector3(x, t.pot.soilAt(x, z) ?? t.pot.soilY, z)))
+    }
   }
 
   private toScreen (v: Vector3) {
@@ -660,9 +959,9 @@ export class BonsaiGame {
     for (const t of table) {
       const p = t.group.position
       w.boxes.push({ x: p.x, z: p.z, hx: t.pot.stand.hx, hz: t.pot.stand.hz, top: t.pot.standTop })
-      w.pots.push({ x: p.x, z: p.z, r: t.pot.radius, top: t.pot.rimY - 0.02 })
+      w.pots.push({ x: p.x, z: p.z, hx: t.pot.hx, hz: t.pot.hz, power: t.pot.power, yaw: t.yaw, top: t.pot.rimY - 0.02 })
       t.limbs(w.limbs)
-      this.pots.push({ id: t.id, x: p.x, z: p.z, r: t.pot.radius, rim: t.pot.rimY, soil: t.pot.soilY })
+      this.pots.push({ id: t.id, x: p.x, z: p.z, r: Math.min(t.pot.hx, t.pot.hz), rim: t.pot.rimY, soil: t.pot.soilY })
     }
   }
 
@@ -670,11 +969,12 @@ export class BonsaiGame {
     const s = this.state
     s.season = seasonOf(s.day)
     for (const t of this.trees) { t.setSeason(s.season) }
+    this.room.setSeason(s.season)
   }
 
   /** Photograph the room from the table, to light and reflect in everything on it. */
   private refreshEnv () {
-    const hidden = [this.shears.group, this.marker, this.can.group, this.can.spray, ...this.trees.map(t => t.group), ...this.pieces.map(p => p.group)]
+    const hidden = [this.kit.hand, this.marker, this.can.group, this.can.spray, ...this.trees.map(t => t.group), ...this.pieces.map(p => p.group)]
     const was = hidden.map(o => o.visible)
     for (const o of hidden) { o.visible = false }
     const old = this.env
@@ -704,6 +1004,7 @@ export class BonsaiGame {
   private updateHover () {
     this.setRay()
     const O = this.ray.origin; const D = this.ray.direction
+    const tool = this.state.settings.tool
     let best: Hover | null = null
     let bestScore = Infinity
 
@@ -722,52 +1023,83 @@ export class BonsaiGame {
       }
     }
 
+    // With the tweezers in hand, a weed or a stone under the pointer is what
+    // is meant, whatever foliage hangs in front of it.
+    if (tool === 'tweezers') {
+      for (const spec of this.trees) {
+        if (spec.where !== 'table' || spec.moving) { continue }
+        const hit = this.hitSoil(spec)
+        if (hit && hit.hover.kind !== 'soil' && hit.s < bestScore + 100) { best = hit.hover; bestScore = -1e6 }
+      }
+    }
+
     // Branches of the trees on the table: nearest approach of the ray to each
-    // segment, with a little slack so thin twigs are not fiddly to hit.
+    // segment, with a little slack so thin twigs are not fiddly to hit. The
+    // tweezers only take what they can pinch; the wire tool takes no wood.
     const lo = new Vector3(); const ld = new Vector3(); const u = new Vector3(); const w0 = new Vector3(); const c = new Vector3()
-    for (const spec of this.trees) {
-      if (spec.where !== 'table' || spec.moving) { continue }
-      if (this.hitSphere(spec.mid(c), spec.radius + 0.05) < 0) { continue }
-      spec.toLocalRay(O, D, lo, ld)
-      for (const n of spec.wood.nodes) {
-        const par = n.parent
-        if (!par || !par.parent) { continue }
-        u.copy(n.pos).sub(par.pos)
-        w0.copy(lo).sub(par.pos)
-        const b = ld.dot(u); const cc = u.dot(u); const d = ld.dot(w0); const e = u.dot(w0)
-        const den = cc - b * b
-        let t = den > 1e-9 ? (e - b * d) / den : 0
-        t = clamp(t)
-        const s = t * b - d
-        if (s < 0.05) { continue }
-        const px = lo.x + ld.x * s - (par.pos.x + u.x * t)
-        const py = lo.y + ld.y * s - (par.pos.y + u.y * t)
-        const pz = lo.z + ld.z * s - (par.pos.z + u.z * t)
-        const dist = Math.hypot(px, py, pz)
-        const radius = lerp(par.radius, n.radius, t)
-        const tol = Math.max(radius, 0.005 + 0.0045 * s)
-        if (dist > tol) { continue }
-        // Wood the pointer is squarely on beats a twig it merely passes near.
-        const score = dist < radius ? s - Math.min(radius, 0.03) * 6 : s + (dist / tol) * 0.03 + 100
-        if (score < bestScore) {
-          bestScore = score
-          best = { kind: 'cut', spec, node: n, t, radius, point: spec.toWorld(new Vector3(par.pos.x + u.x * t, par.pos.y + u.y * t, par.pos.z + u.z * t)) }
+    const snap = [0, 0.011, 0.03][this.state.settings.snap] as number
+    if (tool !== 'wire') {
+      for (const spec of this.trees) {
+        if (spec.where !== 'table' || spec.moving) { continue }
+        if (this.hitSphere(spec.mid(c), spec.radius + 0.05) < 0) { continue }
+        spec.toLocalRay(O, D, lo, ld)
+        for (const n of spec.wood.nodes) {
+          const par = n.parent
+          if (!par || !par.parent || n.pos.y < 0.004) { continue }
+          if (tool === 'tweezers' && n.radius > TOOL_REACH.tweezers) { continue }
+          u.copy(n.pos).sub(par.pos)
+          w0.copy(lo).sub(par.pos)
+          const b = ld.dot(u); const cc = u.dot(u); const d = ld.dot(w0); const e = u.dot(w0)
+          const den = cc - b * b
+          let t = den > 1e-9 ? (e - b * d) / den : 0
+          t = clamp(t)
+          const s = t * b - d
+          if (s < 0.05) { continue }
+          const px = lo.x + ld.x * s - (par.pos.x + u.x * t)
+          const py = lo.y + ld.y * s - (par.pos.y + u.y * t)
+          const pz = lo.z + ld.z * s - (par.pos.z + u.z * t)
+          const dist = Math.hypot(px, py, pz)
+          const radius = lerp(par.radius, n.radius, t)
+          const tol = Math.max(radius, 0.005 + 0.0045 * s)
+          if (dist > tol) { continue }
+          // Wood the pointer is squarely on beats a twig it merely passes near.
+          const score = dist < radius ? s - Math.min(radius, 0.03) * 6 : s + (dist / tol) * 0.03 + 100
+          if (score < bestScore) {
+            bestScore = score
+            // Close to where a side branch leaves its parent, the cut jumps to the base.
+            if (snap > 0 && par.children[0] !== n && t * Math.sqrt(cc) < snap) { t = 0 }
+            best = { kind: 'cut', spec, node: n, t, radius, point: spec.toWorld(new Vector3(par.pos.x + u.x * t, par.pos.y + u.y * t, par.pos.z + u.z * t)) }
+          }
         }
       }
     }
 
     if (!best) {
-      // The can, a pot to turn, or a tree on the shelf.
       let near = Infinity
+      // The tools in the roll.
+      const at = new Vector3()
+      for (const id of TOOL_ORDER) {
+        this.kit.slot(id, at)
+        for (const dz of [-0.14, 0, 0.14]) {
+          const s = this.hitSphere(c.set(at.x, at.y, at.z + dz), 0.08)
+          if (s > 0 && s < near && id !== tool) { near = s; best = { kind: 'tool', tool: id } }
+        }
+      }
+      // The can, a pot to turn, or a tree on the shelf.
       if (this.can.idle && this.state.settings.showCan) {
         const s = this.hitSphere(this.can.centre, 0.17)
-        if (s > 0) { near = s; best = { kind: 'can' } }
+        if (s > 0 && s < near) { near = s; best = { kind: 'can' } }
       }
       for (const spec of this.trees) {
         if (spec.moving) { continue }
         if (spec.where === 'table') {
-          const s = this.hitPot(spec)
-          if (s > 0 && s < near) { near = s; best = { kind: 'turn', spec } }
+          // The soil, for the tweezers: weeds to pull, stones to lift or set down.
+          if (tool === 'tweezers') {
+            const hit = this.hitSoil(spec)
+            if (hit && hit.s < near) { near = hit.s; best = hit.hover }
+          }
+          const s = this.hitBase(spec, tool !== 'tweezers')
+          if (s > 0 && s < near) { near = s; best = tool === 'wire' ? { kind: 'wire', spec } : { kind: 'turn', spec } }
         } else {
           const s = this.hitSphere(spec.mid(c), spec.radius * 0.75)
           if (s > 0 && s < near) { near = s; best = { kind: 'shelf', spec } }
@@ -778,43 +1110,104 @@ export class BonsaiGame {
     this.showHover()
   }
 
-  /** Distance along the ray to the side of a pot, or -1. */
-  private hitPot (spec: Specimen): number {
+  /** Where the ray meets the soil of a pot, and what is there. */
+  private hitSoil (spec: Specimen): { s: number, hover: Hover } | null {
+    const O = this.ray.origin; const D = this.ray.direction
+    if (D.y > -0.02) { return null }
+    const y = spec.group.position.y + spec.pot.soilY + 0.012
+    const s = (y - O.y) / D.y
+    if (s <= 0) { return null }
+    const world = new Vector3(O.x + D.x * s, y, O.z + D.z * s)
+    const local = spec.worldToPot(world.clone())
+    if (spec.pot.soilAt(local.x, local.z) === null) { return null }
+    for (let i = 0; i < spec.weeds.length; i++) {
+      const w = spec.weeds[i] as { x: number, z: number }
+      if (Math.hypot(w.x - local.x, w.z - local.z) < 0.055) { return { s, hover: { kind: 'weed', spec, index: i, point: world } } }
+    }
+    for (let i = 0; i < spec.stones.length; i++) {
+      const st = spec.stones[i] as { x: number, z: number, s: number }
+      if (Math.hypot(st.x - local.x, st.z - local.z) < st.s * 1.2) { return { s, hover: { kind: 'stone', spec, index: i, point: world } } }
+    }
+    if (Math.hypot(local.x, local.z) < spec.tree.girth * 1.6) { return null }
+    return { s, hover: { kind: 'soil', spec, x: local.x, z: local.z, point: world } }
+  }
+
+  /**
+   * Distance along the ray to the base of a tree (its stand, its pot, or
+   * the soil in it), or -1.
+   */
+  private hitBase (spec: Specimen, soil: boolean): number {
     const O = this.ray.origin; const D = this.ray.direction
     const p = spec.group.position
+    let best = -1
+    const take = (s: number) => { if (s > 0 && (best < 0 || s < best)) { best = s } }
+    // The pot, as an upright cylinder.
     const ox = O.x - p.x; const oz = O.z - p.z
+    const rr = spec.pot.radius * 0.94
     const a = D.x * D.x + D.z * D.z
     const b = 2 * (ox * D.x + oz * D.z)
-    const c = ox * ox + oz * oz - spec.pot.radius * spec.pot.radius
+    const c = ox * ox + oz * oz - rr * rr
     const disc = b * b - 4 * a * c
-    if (disc < 0 || a < 1e-9) { return -1 }
-    const s = (-b - Math.sqrt(disc)) / (2 * a)
-    const y = O.y + D.y * s
-    return s > 0 && y > p.y + spec.pot.standTop - 0.01 && y < p.y + spec.pot.rimY + 0.01 ? s : -1
+    if (disc >= 0 && a > 1e-9) {
+      const s = (-b - Math.sqrt(disc)) / (2 * a)
+      const y = O.y + D.y * s
+      if (y > p.y + spec.pot.standTop - 0.01 && y < p.y + spec.pot.rimY + 0.01) { take(s) }
+    }
+    // The top of the stand, and the soil.
+    if (D.y < -0.02) {
+      const st = (p.y + spec.pot.standTop - O.y) / D.y
+      if (Math.abs(O.x + D.x * st - p.x) < spec.pot.stand.hx && Math.abs(O.z + D.z * st - p.z) < spec.pot.stand.hz) { take(st) }
+      if (soil) {
+        const ss = (p.y + spec.pot.soilY - O.y) / D.y
+        const local = spec.worldToPot(new Vector3(O.x + D.x * ss, p.y + spec.pot.soilY, O.z + D.z * ss))
+        if (spec.pot.soilAt(local.x, local.z) !== null) { take(ss) }
+      }
+    }
+    return best
   }
+
+  /** True when the camera is on one tree and this is another: a click then means "look at this one". */
+  private elsewhere (spec: Specimen) { return this.camTree !== -1 && this.camTree !== spec.id }
+
+  /** Whether the tool in hand can take this wood. */
+  private reaches (h: Extract<Hover, { kind: 'cut' }>) { return h.radius <= TOOL_REACH[this.state.settings.tool] }
 
   private showHover () {
     const h = this.hover
     const el = this.renderer.domElement
     for (const t of this.trees) { t.highlight(h && h.kind === 'cut' && h.spec === t ? h.node : null) }
+    let cursor = 'default'
     if (h && h.kind === 'cut') {
-      this.shears.group.visible = true
-      this.shears.place(h.point, h.spec.dirToWorld(h.node.dir.clone()), this.camera, h.radius)
+      const ok = this.reaches(h)
+      this.kit.hold(true)
+      this.kit.place(h.point, h.spec.dirToWorld(h.node.dir.clone()), this.camera, h.radius)
       this.marker.visible = true
       this.marker.position.copy(h.point)
       this.marker.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), h.spec.dirToWorld(h.node.dir.clone()))
       this.marker.scale.setScalar(Math.max(h.radius * 1.5, 0.006))
-      el.style.cursor = 'none'
-    } else {
-      this.shears.group.visible = false
+      ;(this.marker.material as unknown as { color: Color }).color.set(ok ? '#ff5a2a' : '#8a8a8a')
+      cursor = 'none'
+    } else if (h && (h.kind === 'soil' || h.kind === 'stone' || h.kind === 'weed')) {
+      this.kit.hold(true)
+      this.kit.point(h.point, this.camera)
       this.marker.visible = false
-      el.style.cursor = !h ? 'default' : h.kind === 'turn' ? 'ew-resize' : h.kind === 'shelf' ? 'pointer' : 'grab'
+      cursor = 'none'
+    } else {
+      this.kit.hold(false)
+      this.marker.visible = false
+      cursor = !h ? 'default' : h.kind === 'turn' ? 'ew-resize' : h.kind === 'shelf' || h.kind === 'tool' || h.kind === 'wire' ? 'pointer' : 'grab'
     }
+    el.style.cursor = cursor
     // Tell the interface what is under the pointer.
     const prev = this.state.hover
-    const next: GameState['hover'] = !h ? null : h.kind === 'cut' ? { kind: 'cut', share: h.spec.leafShare(h.node) } : { kind: h.kind }
-    const same = prev?.kind === next?.kind && (prev?.kind !== 'cut' || next?.kind !== 'cut' || Math.abs(prev.share - next.share) < 0.005)
-    if (h && (h.kind === 'cut' || h.kind === 'turn') && h.spec.id !== this.state.focus) { this.state.focus = h.spec.id; this.state.hover = next; this.pushState(); return }
+    const next: HoverInfo | null = !h
+      ? null
+      : h.kind === 'cut'
+        ? { kind: 'cut', share: h.spec.leafShare(h.node), ok: this.reaches(h), saw: this.sawing ? this.sawing.progress : 0, look: this.elsewhere(h.spec) }
+        : h.kind === 'tool' ? { kind: 'tool', tool: h.tool } : { kind: h.kind }
+    const same = JSON.stringify(prev) === JSON.stringify(next)
+    const spec = h && 'spec' in h ? h.spec : null
+    if (spec && h && h.kind !== 'shelf' && spec.id !== this.state.focus) { this.state.focus = spec.id; this.state.hover = next; this.pushState(); return }
     if (!same) { this.state.hover = next; this.pushState() }
   }
 
@@ -839,7 +1232,9 @@ export class BonsaiGame {
       return
     }
     if (this.turn) {
-      this.turn.spec.setYaw(this.turn.yaw + (ev.clientX - this.turn.x) * 0.012)
+      const dx = ev.clientX - this.turn.x
+      if (Math.abs(dx) > 4) { this.turn.moved = true }
+      if (this.turn.moved) { this.turn.spec.setYaw(this.turn.yaw + dx * 0.012) }
       return
     }
     if (this.can.held) {
@@ -848,8 +1243,31 @@ export class BonsaiGame {
       if (hit) { this.can.moveTo(clamp(hit.x, -3, 3), clamp(hit.z, -1.9, 1.7)) }
       return
     }
+    const saw = this.sawing
+    if (saw) {
+      // Every stroke takes the blade a little deeper; thick wood takes many.
+      const dx = ev.clientX - saw.x; const dy = ev.clientY - saw.y
+      const dist = Math.hypot(dx, dy)
+      if (dist < 2) { return }
+      saw.x = ev.clientX; saw.y = ev.clientY
+      saw.progress += dist / (260 + saw.hover.radius * 22000)
+      this.kit.saw(dist / 26, saw.hover.point)
+      this.kit.place(saw.hover.point, saw.hover.spec.dirToWorld(saw.hover.node.dir.clone()), this.camera, saw.hover.radius)
+      const dir = Math.sign(dx || dy)
+      if ((dir !== saw.dir && dist > 3) || this.clock - saw.sound > 0.16) {
+        saw.dir = dir; saw.sound = this.clock
+        this.audio.rasp(dir > 0, clamp(saw.hover.radius / 0.05))
+      }
+      if (saw.progress >= 1) {
+        this.sawing = null
+        this.doCut(saw.hover)
+      } else {
+        this.state.hover = { kind: 'cut', share: saw.hover.spec.leafShare(saw.hover.node), ok: true, saw: saw.progress, look: false }
+      }
+      return
+    }
     const d = this.down
-    if (d && d.hover && d.hover.kind === 'cut') {
+    if (d && d.hover && d.hover.kind === 'cut' && this.state.settings.tool === 'shears' && !this.elsewhere(d.hover.spec)) {
       // Pressing on a shoot and sweeping across others trims each as the
       // blades pass: twigs only, never a branch.
       if (!this.strip && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 10) { this.strip = true }
@@ -868,6 +1286,7 @@ export class BonsaiGame {
   private onDown = (ev: PointerEvent) => {
     this.audio.start()
     this.controls.autoRotate = false
+    if (ev.button !== 0) { return }
     this.setPointer(ev)
     this.updateHover()
     this.down = { x: ev.clientX, y: ev.clientY, hover: this.hover }
@@ -884,11 +1303,13 @@ export class BonsaiGame {
       p.body.held = true; p.body.wake(); p.body.target.copy(p.body.pos)
       this.renderer.domElement.style.cursor = 'grabbing'
     } else if (h && h.kind === 'turn') {
-      this.turn = { spec: h.spec, x: ev.clientX, yaw: h.spec.yaw }
+      this.turn = { spec: h.spec, x: ev.clientX, yaw: h.spec.yaw, moved: false }
     } else if (h && h.kind === 'can') {
       this.can.hold(true)
       this.can.moveTo(this.can.centre.x, this.can.centre.z)
       this.renderer.domElement.style.cursor = 'grabbing'
+    } else if (h && h.kind === 'cut' && this.state.settings.tool === 'saw' && !this.elsewhere(h.spec)) {
+      this.sawing = { hover: h, progress: 0, x: ev.clientX, y: ev.clientY, dir: 0, sound: -1 }
     }
   }
 
@@ -907,8 +1328,15 @@ export class BonsaiGame {
       return
     }
     if (this.turn) {
+      const t = this.turn
       this.turn = null
-      this.worldDirty = true; this.dirty = true
+      if (t.moved) {
+        this.worldDirty = true
+        this.saveSoon()
+      } else {
+        // A click on a pot, without turning it: look at that tree and circle it.
+        this.setFocus(t.spec.id, true)
+      }
       return
     }
     if (this.can.held) {
@@ -916,10 +1344,23 @@ export class BonsaiGame {
       this.updateHover()
       return
     }
+    if (this.sawing) {
+      // Let go before the wood is through: the cut is left unfinished.
+      if (this.sawing.progress > 0.02) { this.log('sawMore') }
+      this.sawing = null
+      this.updateHover()
+      return
+    }
     const still = d && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 8
     if (d && d.hover && still && !this.strip) {
-      if (d.hover.kind === 'cut') { this.doCut(d.hover) }
-      if (d.hover.kind === 'shelf') { this.moveTree(d.hover.spec.id, 'table') }
+      const h = d.hover
+      if (h.kind === 'cut') { if (this.elsewhere(h.spec)) { this.setFocus(h.spec.id, true) } else { this.tryCut(h, false) } }
+      if (h.kind === 'shelf') { this.moveTree(h.spec.id, 'table') }
+      if (h.kind === 'tool') { this.setTool(h.tool) }
+      if (h.kind === 'wire') { this.toggleWire(h.spec) }
+      if (h.kind === 'weed') { this.pullWeed(h.spec, h.index) }
+      if (h.kind === 'stone') { this.liftStone(h.spec, h.index) }
+      if (h.kind === 'soil') { this.setStone(h.spec, h.x, h.z) }
     }
     this.strip = false
     if (ev.pointerType !== 'mouse') {
@@ -929,29 +1370,73 @@ export class BonsaiGame {
 
   private onLeave = () => {
     this.pointerInside = false
-    if (!this.drag && !this.turn && !this.can.held) { this.hover = null; this.showHover() }
+    if (!this.drag && !this.turn && !this.can.held && !this.sawing) { this.hover = null; this.showHover() }
   }
 
-  private onVisibility = () => { this.last = performance.now(); if (document.hidden) { this.save() } }
-  private onHide = () => { this.save() }
+  private onVisibility = () => { this.last = performance.now(); if (document.hidden) { saveLocal(this.snapshot()); void this.save() } }
+  private onHide = () => { if (this.trees.length) { saveLocal(this.snapshot()); void saveGame(this.snapshot()) } }
 
-  // ------------------------------------------------------------ cutting
+  // ------------------------------------------------------------ the tools at work
+
+  /** Cut if the tool can; say why not if it cannot. */
+  private tryCut (h: Extract<Hover, { kind: 'cut' }>, direct: boolean) {
+    const tool = this.state.settings.tool
+    if (!this.reaches(h)) { this.log(h.radius > TOOL_REACH.cutter ? 'needSaw' : 'needCutter'); this.audio.knock(0.2); return }
+    // The saw is worked by strokes in the room; from the branch view it goes straight through.
+    if (tool === 'saw' && !direct) { this.log('sawHow'); return }
+    // A branch cutter bites flush: close to a fork it takes the limb off at the collar.
+    if (tool === 'cutter' && h.t < 0.4) { h.t = 0 }
+    this.doCut(h)
+  }
 
   private doCut (h: Extract<Hover, { kind: 'cut' }>) {
     const spec = h.spec
     const res = spec.tree.cutAt(h.node, h.t)
     if (!res) { return }
     this.audio.snip(clamp((h.radius - 0.004) / 0.03))
-    this.shears.cut()
+    this.kit.cut()
     const piece = this.spawnPiece(spec, res.piece)
     spec.rebuild(this.state.settings.guide)
     spec.cuts++
     this.undos.push({ spec, piece, undo: res.undo })
     if (this.undos.length > 12) { this.undos.shift() }
-    this.worldDirty = true; this.dirty = true
+    this.worldDirty = true
+    this.saveSoon()
     this.hover = null
     if (this.pointerInside && !this.strip) { this.updateHover() } else { this.showHover() }
     this.pushState()
+  }
+
+  private toggleWire (spec: Specimen) {
+    spec.setTied(!spec.tied)
+    this.audio.click()
+    this.log(spec.tied ? 'wired' : 'unwired', { species: spec.speciesId })
+    this.saveSoon()
+    this.pushState()
+  }
+
+  private pullWeed (spec: Specimen, index: number) {
+    spec.setWeeds(spec.weeds.filter((_, i) => i !== index))
+    this.audio.pick()
+    this.kit.cut()
+    this.log('weeded')
+    this.saveSoon()
+    this.hover = null; this.updateHover()
+  }
+
+  private liftStone (spec: Specimen, index: number) {
+    spec.setStones(spec.stones.filter((_, i) => i !== index))
+    this.audio.pick()
+    this.saveSoon()
+    this.hover = null; this.updateHover()
+  }
+
+  private setStone (spec: Specimen, x: number, z: number) {
+    if (spec.stones.length >= 24) { this.log('stonesFull'); return }
+    spec.setStones([...spec.stones, { x, z, s: rand(Math.random, 0.02, 0.05), r: rand(Math.random, 0, 6.28), k: Math.floor(Math.random() * 1e6) }])
+    this.audio.knock(0.25)
+    this.saveSoon()
+    this.hover = null; this.updateHover()
   }
 
   private spawnPiece (spec: Specimen, root: TNode): Piece {
@@ -1025,9 +1510,12 @@ export class BonsaiGame {
 
   // ------------------------------------------------------------ simulation
 
-  private note (key: string, args?: Record<string, string | number>) {
-    this.state.note = { key, args }
-    this.noteUntil = this.clock + 4.5
+  /** Add a line to the activity feed. The same thing twice in a row is counted, not repeated. */
+  private log (key: string, args?: Record<string, string | number>) {
+    const ev = this.state.events
+    const last = ev[ev.length - 1]
+    if (last && last.key === key && last.day === this.state.day && JSON.stringify(last.args ?? {}) === JSON.stringify(args ?? {})) { last.id = this.nextEvent++ } else { ev.push({ id: this.nextEvent++, day: this.state.day, key, args }) }
+    if (ev.length > 40) { ev.splice(0, ev.length - 40) }
     this.pushState()
   }
 
@@ -1038,7 +1526,7 @@ export class BonsaiGame {
     this.dayF += days
     s.day = Math.floor(this.dayF)
     const season = seasonOf(s.day)
-    if (season !== s.season) { this.applySeason() }
+    if (season !== s.season) { this.applySeason(); this.log('season', { season }) }
 
     // The can, held or sent: whatever it pours on takes the water up.
     const pouring = this.can.update(dt, this.pots)
@@ -1052,7 +1540,7 @@ export class BonsaiGame {
       }
     }
 
-    // The schedule runs once for each new day.
+    // Once for each new day: the schedule, and whatever sprouts in the soil.
     if (s.day !== before) {
       let watered = 0; let fed = 0
       for (let d = before + 1; d <= Math.min(s.day, before + 3); d++) {
@@ -1060,9 +1548,19 @@ export class BonsaiGame {
           const did = runSchedule(t.care, s.schedule, d, season)
           if (did.watered) { watered++ }
           if (did.fed) { fed++; t.pot.setCakes(t.care.cakes) }
+          if (season !== 'winter' && t.weeds.length < 6 && Math.random() < 0.035) {
+            const a = Math.random() * 6.28; const k = 0.3 + Math.random() * 0.5
+            const x = Math.cos(a) * t.pot.hx * k; const z = Math.sin(a) * t.pot.hz * k
+            if (t.pot.soilAt(x, z) !== null) { t.weeds.push({ x, z, s: 0.1 }) }
+          }
+          if (t.weeds.length) {
+            for (const w of t.weeds) { w.s = Math.min(1, w.s + 0.04) }
+            t.pot.setWeeds(t.weeds)
+          }
         }
       }
-      if (fed) { this.note('schedFed', { n: fed }) } else if (watered) { this.note('schedWatered', { n: watered }) }
+      if (fed) { this.log('schedFed', { n: fed }) }
+      if (watered) { this.log('schedWatered', { n: watered }) }
       this.dirty = true
     }
 
@@ -1086,7 +1584,7 @@ export class BonsaiGame {
     }
     // One mesh at most is rebuilt per frame; the table goes first.
     const stale = this.trees.find(t => t.stale && t.where === 'table' && !t.moving) ?? this.trees.find(t => t.stale && !t.moving)
-    if (stale) {
+    if (stale && !this.sawing) {
       stale.rebuild(s.settings.guide)
       if (stale.where === 'table') {
         this.worldDirty = true
@@ -1100,7 +1598,7 @@ export class BonsaiGame {
     if (f) {
       const c = f.care; const sp = f.species
       const light = lightScore(sp, s.sun)
-      const dryShelf = this.trees.filter(t => t !== f && t.care.moisture < 0.18).length
+      const dry = this.trees.filter(t => t !== f && t.care.moisture < 0.18).length
       s.hint = c.moisture < 0.2
         ? { key: 'dry' }
         : c.soggy > 0.45
@@ -1111,15 +1609,18 @@ export class BonsaiGame {
               ? { key: 'rich' }
               : c.nutrients < 0.12 && season !== 'winter'
                 ? { key: 'hungry' }
-                : dryShelf
-                  ? { key: 'othersDry', args: { n: dryShelf } }
-                  : season === 'winter'
-                    ? { key: 'winter' }
-                    : f.fill > 0.96
-                      ? { key: 'full' }
-                      : null
+                : f.loose
+                  ? { key: 'loose' }
+                  : dry
+                    ? { key: 'othersDry', args: { n: dry } }
+                    : f.weeds.length >= 3
+                      ? { key: 'weeds' }
+                      : season === 'winter'
+                        ? { key: 'winter' }
+                        : f.fill > 0.96
+                          ? { key: 'full' }
+                          : null
     }
-    if (s.note && this.clock > this.noteUntil) { s.note = null }
   }
 
   private stepPieces (dt: number) {
@@ -1166,18 +1667,29 @@ export class BonsaiGame {
     s.trees = this.trees.map((t): TreeInfo => {
       const use = waterUse(t.species, { sun: s.sun, season, fill: t.fill })
       return {
-        id: t.id, species: t.speciesId, style: t.styleId, where: t.where,
+        id: t.id, species: t.speciesId, style: t.styleId, where: t.where, slot: t.slot,
         moisture: t.care.moisture, nutrients: t.care.nutrients, cakes: t.care.cakes, health: t.care.health, soggy: t.care.soggy,
         fill: t.fill, age: s.day - t.born, cuts: t.cuts, use, dryIn: Math.max(0, (t.care.moisture - DRY_AT) / Math.max(1e-5, use)),
-        light: lightScore(t.species, s.sun)
+        light: lightScore(t.species, s.sun), loose: t.loose, tied: t.tied, weeds: t.weeds.length, glass: t.glass,
+        stamp: `${t.cuts}/${t.tree.nodes.length}/${t.look.texture}/${Math.round(t.care.health * 10)}`
       }
     })
     s.cuts = this.trees.reduce((n, t) => n + t.cuts, 0)
     s.canUndo = this.undos.length > 0
-    this.onState({ ...s })
+    this.onState({ ...s, events: [...s.events] })
   }
 
-  /** Ease the camera toward where it has been asked to look. */
+  /** Slide the view along the floor, for the arrow keys. */
+  nudge (dx: number, dz: number) {
+    const right = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize()
+    const fwd = new Vector3(-right.z, 0, right.x)
+    const by = right.multiplyScalar(dx).addScaledVector(fwd, -dz)
+    this.camGoal = null
+    this.controls.autoRotate = false
+    this.controls.target.add(by); this.camera.position.add(by)
+  }
+
+  /** Ease the camera toward where it has been asked to look, and keep it in the room. */
   private moveCamera (dt: number) {
     const goal = this.camGoal
     if (goal) {
@@ -1186,8 +1698,14 @@ export class BonsaiGame {
       if (goal.pos) { this.camera.position.lerp(goal.pos, k) }
       if (this.controls.target.distanceToSquared(goal.target) < 1e-5 && (!goal.pos || this.camera.position.distanceToSquared(goal.pos) < 1e-4)) { this.camGoal = null }
     }
+    // The point the camera circles may be slid about, but not out of the room.
+    const t = this.controls.target
+    const cx = clamp(t.x, ROOM.x0, ROOM.x1); const cy = clamp(t.y, ROOM.y0, ROOM.y1); const cz = clamp(t.z, ROOM.z0, ROOM.z1)
+    if (cx !== t.x || cy !== t.y || cz !== t.z) {
+      this.camera.position.x += cx - t.x; this.camera.position.y += cy - t.y; this.camera.position.z += cz - t.z
+      t.set(cx, cy, cz)
+    }
     this.controls.update()
-    // Stay inside the walls.
     const p = this.camera.position
     p.x = clamp(p.x, -4.5, 4.6); p.z = clamp(p.z, -4.5, 4.6); p.y = clamp(p.y, FLOOR + 0.25, 4.6)
   }
@@ -1196,7 +1714,8 @@ export class BonsaiGame {
     if (this.disposed || !this.active) { return }
     this.raf = requestAnimationFrame(this.frame)
     const raw = (now - this.last) / 1000
-    const dt = Math.min(0.05, raw)
+    // The first frame can report a time a hair before the clock was started.
+    const dt = clamp(raw, 0, 0.05)
     this.last = now
     this.clock += dt
     this.frameNo++
@@ -1206,12 +1725,12 @@ export class BonsaiGame {
     for (const t of this.trees) { if (t.update(dt)) { moving = true } }
     if (this.worldDirty && !moving) { this.rebuildWorld() }
     this.stepPieces(dt)
-    this.shears.update(dt)
-    this.room.update(this.clock, dt)
+    this.kit.update(dt)
+    if (this.room.update(this.clock, dt)) { this.audio.thock() }
     this.moveCamera(dt)
     const h = this.hover
     if (h && h.kind === 'cut') {
-      this.shears.place(h.point, h.spec.dirToWorld(h.node.dir.clone()), this.camera, h.radius)
+      this.kit.place(h.point, h.spec.dirToWorld(h.node.dir.clone()), this.camera, h.radius)
       this.marker.scale.setScalar(Math.max(h.radius * 1.5, 0.006) * (1 + 0.08 * Math.sin(this.clock * 6)))
     }
 
@@ -1223,11 +1742,12 @@ export class BonsaiGame {
       this.envTimer -= dt
       if (this.envTimer <= 0) { this.refreshEnv() }
     }
+    this.thumbs.step()
     this.renderer.shadowMap.needsUpdate = this.frameNo % this.shadowEvery === 0
     this.renderer.render(this.scene, this.camera)
 
     // If the machine cannot keep up, give ground: resolution first, then shadows.
-    if (raw < 0.2) {
+    if (raw < 0.2 && !this.thumbs.busy) {
       this.slow = this.slow * 0.97 + (raw > 0.024 ? 0.03 : 0)
       if (this.slow > 0.6 && this.clock > 4) {
         this.slow = 0
@@ -1238,6 +1758,6 @@ export class BonsaiGame {
     this.stateTimer += dt
     if (this.stateTimer > 0.25) { this.stateTimer = 0; this.pushState() }
     this.saveTimer += dt
-    if (this.dirty && this.saveTimer > 15) { this.save() }
+    if (this.dirty && this.saveTimer > 15) { void this.save() }
   }
 }

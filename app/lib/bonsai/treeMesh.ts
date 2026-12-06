@@ -183,6 +183,23 @@ export function foliageGeometry (kind: FoliageKind): BufferGeometry {
       }
       idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2)
     }
+  } else if (kind === 'hang') {
+    // A card that hangs: its texture is drawn from the top edge downward.
+    const xs = [-0.5, 0, 0.5]; const ys = [0, 0.5, 1]
+    for (const y of ys) {
+      for (const x of xs) {
+        pos.push(x, y, Math.abs(x) * 0.2 + 0.1 * y * y)
+        const n = new Vector3(-Math.sign(x) * 0.3, -0.1, 1).normalize()
+        nor.push(n.x, n.y, n.z)
+        uv.push(x + 0.5, 1 - y)
+      }
+    }
+    for (let j = 0; j < 2; j++) {
+      for (let i = 0; i < 2; i++) {
+        const a = j * 3 + i
+        idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3)
+      }
+    }
   } else if (kind === 'blossom') {
     for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const) {
       pos.push(x, y, 0); nor.push(x * 0.4, y * 0.4, 1); uv.push(x + 0.5, y + 0.5)
@@ -256,6 +273,15 @@ export function layoutFoliage (mesh: InstancedMesh, nodes: TNode[], look: Foliag
         X.copy(Y).cross(Z)
         const s = rand(r, 0.7, 1.15) * grow
         sx *= s; sy *= s
+      } else if (look.kind === 'hang') {
+        // Hangs from the shoot: the card's own up axis points at the floor.
+        Y.set(rand(r, -0.16, 0.16), -1, rand(r, -0.16, 0.16)).normalize()
+        const yaw = rand(r, 0, Math.PI * 2)
+        X.set(Math.cos(yaw), 0, Math.sin(yaw))
+        X.addScaledVector(Y, -X.dot(Y)).normalize()
+        Z.copy(X).cross(Y)
+        const s = rand(r, 0.7, 1.2) * grow
+        sx *= s * 0.62; sy *= s
       } else if (look.kind === 'blossom') {
         Z.set(rand(r, -1, 1), rand(r, -0.3, 1), rand(r, -1, 1)).normalize()
         X.set(rand(r, -1, 1), rand(r, -1, 1), rand(r, -1, 1))

@@ -10,7 +10,7 @@ const SCALE = [0, 1, 5, 7, 8]
 const ROOT = 50
 
 export class BonsaiAudio {
-  private ctx: AudioContext | null = null
+  private ctx: BaseAudioContext | null = null
   private master!: GainNode
   private sfx!: GainNode
   private music!: GainNode
@@ -32,10 +32,31 @@ export class BonsaiAudio {
 
   /** Must be called from a user gesture; browsers will not start audio otherwise. */
   start () {
-    if (this.ctx) { if (this.ctx.state === 'suspended') { void this.ctx.resume() } return }
+    if (this.ctx) { if (this.ctx.state === 'suspended') { void (this.ctx as AudioContext).resume() } return }
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
     if (!AC) { return }
-    const ctx = this.ctx = new AC()
+    this.build(new AC())
+    if (this.musicOn) { this.setMusic(true) }
+  }
+
+  /**
+   * The music alone, rendered faster than real time into a buffer: the same
+   * instruments and the same wandering line as in the room.
+   */
+  static async renderMusic (seconds: number, seed = 7): Promise<AudioBuffer> {
+    const off = new OfflineAudioContext(2, Math.floor(44100 * seconds), 44100)
+    const a = new BonsaiAudio()
+    a.r = makeRng(seed)
+    a.build(off)
+    a.musicOn = true
+    a.music.gain.value = a.musicVol
+    a.nextNote = 0.8; a.nextFlute = 9; a.nextChime = 15
+    a.schedule(seconds - 5)
+    return off.startRendering()
+  }
+
+  private build (ctx: BaseAudioContext) {
+    this.ctx = ctx
     const comp = ctx.createDynamicsCompressor()
     comp.threshold.value = -14; comp.ratio.value = 4
     this.master = ctx.createGain(); this.master.gain.value = 0.9
@@ -65,7 +86,6 @@ export class BonsaiAudio {
     this.reverb.connect(wet).connect(this.music)
     const sfxWet = ctx.createGain(); sfxWet.gain.value = 0.12
     this.sfx.connect(sfxWet).connect(this.reverb)
-    if (this.musicOn) { this.setMusic(true) }
   }
 
   setSfxVolume (v: number) { this.sfxVol = v; if (this.ctx) { this.sfx.gain.value = v } }
@@ -88,14 +108,14 @@ export class BonsaiAudio {
     if (this.timer) { clearInterval(this.timer) }
     this.timer = null
     this.hiss = null
-    if (this.ctx) { void this.ctx.close() }
+    if (this.ctx) { void (this.ctx as AudioContext).close?.() }
     this.ctx = null
   }
 
   // ------------------------------------------------------------ primitives
 
   private burst (when: number, dur: number, type: BiquadFilterType, freq: number, q: number, gain: number, dest: AudioNode = this.sfx) {
-    const ctx = this.ctx as AudioContext
+    const ctx = this.ctx as BaseAudioContext
     const src = ctx.createBufferSource(); src.buffer = this.noise
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q
     const g = ctx.createGain()
@@ -107,7 +127,7 @@ export class BonsaiAudio {
   }
 
   private tone (when: number, dur: number, f0: number, f1: number, gain: number, type: OscillatorType = 'sine', dest: AudioNode = this.sfx) {
-    const ctx = this.ctx as AudioContext
+    const ctx = this.ctx as BaseAudioContext
     const o = ctx.createOscillator(); o.type = type
     o.frequency.setValueAtTime(f0, when)
     o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), when + dur)
@@ -205,6 +225,40 @@ export class BonsaiAudio {
 
   setWaterSound (on: boolean) { this.waterOn = on; if (!on) { this.setWater(0) } }
 
+  /** One stroke of the saw: a rasp, lower on the pull than on the push. */
+  rasp (pull: boolean, amount: number) {
+    if (!this.ctx) { return }
+    const t = this.ctx.currentTime
+    this.burst(t, 0.09 + 0.05 * amount, 'bandpass', pull ? 1500 : 2300, 1.6, 0.22 + 0.2 * amount)
+    this.burst(t, 0.07, 'highpass', 5200, 0.7, 0.05)
+  }
+
+  /** A camera shutter. */
+  shutter () {
+    if (!this.ctx) { return }
+    const t = this.ctx.currentTime
+    this.burst(t, 0.018, 'highpass', 3000, 0.7, 0.35)
+    this.burst(t + 0.07, 0.03, 'bandpass', 1800, 1.2, 0.3)
+    this.tone(t + 0.07, 0.04, 900, 500, 0.06, 'triangle')
+  }
+
+  /** The deer scarer in the garden: a length of bamboo tips over and knocks on stone. */
+  thock () {
+    if (!this.ctx) { return }
+    const t = this.ctx.currentTime
+    this.tone(t, 0.16, 520, 300, 0.2, 'sine', this.reverb)
+    this.tone(t, 0.1, 1040, 700, 0.06, 'sine', this.reverb)
+    this.burst(t, 0.03, 'bandpass', 1200, 1.2, 0.12, this.reverb)
+  }
+
+  /** Something lifted out of the soil with tweezers. */
+  pick () {
+    if (!this.ctx) { return }
+    const t = this.ctx.currentTime
+    this.burst(t, 0.03, 'bandpass', 3200, 2, 0.12)
+    this.tone(t, 0.03, 1400, 1900, 0.03)
+  }
+
   /** Something small set down on soil: fertiliser. */
   pat () {
     if (!this.ctx) { return }
@@ -238,7 +292,7 @@ export class BonsaiAudio {
   private pluckBuffer (midi: number): AudioBuffer {
     const hit = this.plucks.get(midi)
     if (hit) { return hit }
-    const ctx = this.ctx as AudioContext
+    const ctx = this.ctx as BaseAudioContext
     const sr = ctx.sampleRate
     const freq = 440 * Math.pow(2, (midi - 69) / 12)
     const N = Math.round(sr / freq)
@@ -261,7 +315,7 @@ export class BonsaiAudio {
   }
 
   private pluck (when: number, midi: number, gain: number, bend = 0) {
-    const ctx = this.ctx as AudioContext
+    const ctx = this.ctx as BaseAudioContext
     const src = ctx.createBufferSource(); src.buffer = this.pluckBuffer(midi)
     if (bend) {
       // Press behind the bridge: the note sags and returns.
@@ -277,7 +331,7 @@ export class BonsaiAudio {
   }
 
   private flute (when: number, midi: number, dur: number) {
-    const ctx = this.ctx as AudioContext
+    const ctx = this.ctx as BaseAudioContext
     const f = 440 * Math.pow(2, (midi - 69) / 12)
     const o = ctx.createOscillator(); o.type = 'sine'
     const o2 = ctx.createOscillator(); o2.type = 'triangle'
@@ -319,11 +373,11 @@ export class BonsaiAudio {
     return ROOT + 12 * oct + (SCALE[((deg % SCALE.length) + SCALE.length) % SCALE.length] as number)
   }
 
-  private schedule () {
+  private schedule (until?: number) {
     const ctx = this.ctx
     if (!ctx || !this.musicOn) { return }
     const r = this.r
-    const horizon = ctx.currentTime + 0.5
+    const horizon = until ?? ctx.currentTime + 0.5
     while (this.nextNote < horizon) {
       const t = this.nextNote
       const roll = r()
@@ -351,14 +405,14 @@ export class BonsaiAudio {
       if (this.degree > 13) { this.degree -= 4 }
       if (this.degree < 3) { this.degree += 4 }
     }
-    if (this.nextFlute < horizon) {
+    while (this.nextFlute < horizon) {
       const d = pick(r, [5, 7, 8, 10])
       const dur = rand(r, 3.5, 6)
       this.flute(this.nextFlute, this.note(d) + 12, dur)
       if (r() < 0.5) { this.flute(this.nextFlute + dur * 0.92, this.note(d - 1) + 12, rand(r, 3, 4.5)) }
       this.nextFlute += rand(r, 18, 34)
     }
-    if (this.nextChime < horizon) {
+    while (this.nextChime < horizon) {
       this.chime(this.nextChime)
       if (r() < 0.6) { this.chime(this.nextChime + rand(r, 0.25, 0.7)) }
       this.nextChime += rand(r, 22, 50)

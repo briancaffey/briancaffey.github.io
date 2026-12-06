@@ -1,0 +1,34 @@
+<template>
+  <style>
+    @font-face { font-family: "Bonsai Mincho"; font-weight: 600; src: local("Hiragino Mincho ProN W6"), local("HiraMinProN-W6"); }
+    @font-face { font-family: "Bonsai Serif"; font-weight: 400; src: local("Georgia"); }
+    #root { position: absolute; inset: 0; color: #f3ead8; }
+    #end-ground { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #14110d; }
+    #end-stack { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: flex; flex-direction: column;
+                 align-items: center; justify-content: center; }
+    #end-seal { width: 76px; height: 76px; border-radius: 12px; background: #c8402a; color: #f3ead8; display: flex;
+                align-items: center; justify-content: center; font: 600 50px/1 "Bonsai Mincho", serif; }
+    #end-kanji { margin-top: 40px; font: 600 170px/1.15 "Bonsai Mincho", serif; letter-spacing: 0.12em; margin-right: -0.12em; }
+    #end-rule { width: 120px; height: 2px; background: #c8402a; margin: 36px 0 32px; }
+    #end-url { font: 400 34px/1.2 "Bonsai Serif", serif; letter-spacing: 0.02em; color: #d9cfba; }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1920" data-height="1080">
+    <div id="end-ground"></div>
+    <div id="end-stack">
+      <div id="end-seal" lang="ja">盆</div>
+      <div id="end-kanji" lang="ja">一期一会</div>
+      <div id="end-rule"></div>
+      <div id="end-url">briancaffey.github.io/2026/12/06/bonsai-simulator-threejs</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // The card fades in over the last scene, then its contents settle.
+    tl.fromTo("#end-ground", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.inOut" }, 0);
+    tl.fromTo("#end-kanji", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.55, ease: "power2.out" }, 0.3);
+    tl.fromTo("#end-seal", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.3, ease: "power3.out" }, 0.55);
+    tl.fromTo("#end-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: "power2.out" }, 0.6);
+    tl.fromTo("#end-url", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out" }, 0.4);
+    window.__timelines["end"] = tl;
+  </script>
+</template>
