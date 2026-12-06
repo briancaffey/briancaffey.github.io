@@ -29,6 +29,15 @@ The repository is public.
   repo), validated by the `projects` schema in `content.config.ts`. The
   `/projects` page and the status block at the top of a project's article
   both read it; to change a project's status, edit its file.
+- `app/lib/bonsai/` holds the bonsai simulator (Three.js): tree model,
+  care model, meshing, physics, audio, the room and garden, and its own
+  interface strings (`i18n.ts`: English, Japanese, Chinese, separate from the
+  site's `i18n/`). It is loaded on demand by
+  `components/content/bonsai/BonsaiGarden.vue`, so Three.js stays out of the
+  main bundle. Everything in it is generated from code; it has no assets. The
+  collection is saved in the visitor's `localStorage`. A component embedded in
+  an article needs an explicit closing tag (`<bonsai-garden></bonsai-garden>`);
+  a bare self-closing tag swallows the rest of the article.
 - `public/static/` holds article images and media, one directory per article
   or project. These files are large; do not add media without checking size.
 - `i18n/` holds interface strings for six locales. Articles are English only.
