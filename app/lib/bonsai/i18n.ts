@@ -37,10 +37,12 @@ const en = {
     saved: 'Saved in this browser', savedKept: 'Saved in this browser, and kept',
     keys: 'Keys', version: 'Version {v}',
     snap: 'Snap to base', snapOff: 'Off', snapSmall: 'Close', snapWide: 'Wide',
-    wholeTree: 'Whole tree', branchPick: 'Click a branch to zoom in on it.', branchCut: 'Click to cut here.', atBase: 'at the base of the branch', thick: '{n} mm thick', falls: '{pct}% of the foliage', tooThick: 'too thick for this tool'
+    wholeTree: 'Whole tree', branchPick: 'Click a branch to zoom in on it.', branchCut: 'Click to cut here.', atBase: 'at the base of the branch', thick: '{n} mm thick', falls: '{pct}% of the foliage', tooThick: 'too thick for this tool',
+    walk: 'Walk', walkTip: 'Walk around the room and the garden', walkHelp: 'W A S D or the arrows to walk · drag to look · V to return', walkTouch: 'Hold the pad to walk · drag to look', ask: 'What is this?', askTip: 'Then click anything to read about it (or right-click it)', askOn: 'Click anything to read about it.', tools: 'Tools', meters: 'Tree'
   },
   keys: [
-    ['1 – 9', 'Look at a tree'], ['A  S  D', 'Table, shelf, garden'], ['Q W E R T', 'Shears, cutter, saw, tweezers, wire'],
+    ['1 – 9', 'Look at a tree'], ['A  S  D', 'Table, shelf, garden'], ['Q W E R T Y', 'Shears, cutter, saw, tweezers, wire, knife'],
+    ['V', 'Walk around'], ['Right click', 'What is this?'],
     ['B', 'Branch view'], ['X', 'Roots'], ['Space', 'Pause'], ['Z', 'Undo'], ['P', 'Photograph'], ['F', 'Full screen'],
     ['[  ]', 'Move the tree along the table'], [',  .', 'Turn the tree'], ['Arrows', 'Slide the view'], ['Right drag', 'Slide the view']
   ],
@@ -51,7 +53,8 @@ const en = {
     cutter: { name: 'Branch cutter', use: 'Concave cutter: branches up to a finger thick, taken off flush at the fork.' },
     saw: { name: 'Saw', use: 'Pull saw: anything thicker. Hold on the branch and stroke back and forth.' },
     tweezers: { name: 'Tweezers', use: 'Tweezers: pinch soft shoots, pull weeds, set stones on the soil or lift them.' },
-    wire: { name: 'Wire', use: 'Wire and cutter: click a pot to wire the tree in, or to cut the wires.' }
+    wire: { name: 'Wire', use: 'Wire: drag a branch to wire it and bend it; click a wired branch to take the wire off. Click a pot to wire the tree in.' },
+    knife: { name: 'Jin knife', use: 'Jin knife: click a branch to strip its bark and leave it as bleached deadwood.' }
   },
   woods: { walnut: 'Walnut', keyaki: 'Zelkova', cedar: 'Cedar', ebony: 'Ebony' },
   shapes: { round: 'Round', oval: 'Oval', rect: 'Rectangle', square: 'Square', hex: 'Hexagon', drum: 'Drum' },
@@ -90,14 +93,17 @@ const en = {
     needCutter: 'Too thick for this. Take the branch cutter or the saw.',
     wired: 'Wired into its pot: {species}.', unwired: 'The wires are cut.',
     weeded: 'A weed pulled.',
-    stonesFull: 'No room for another stone.'
+    stonesFull: 'No room for another stone.',
+    bent: 'Wired and bent by {deg}°.', wireOff: 'The wire is off. The branch keeps its shape.', wireHow: 'Press on a branch and drag to bend it.',
+    jin: 'Bark stripped: a jin on the {species}.', jinNo: 'Too thick to strip. Jin is made from branches, not the trunk.'
   },
   hover: {
     cut: 'This cut removes {pct}% of the foliage',
     cutNo: 'Too thick for this tool',
     saw: 'Sawing: {pct}%',
     look: 'Click to look at this tree', shelf: 'Click to bring it to the table', turn: 'Click to look at this tree, drag to turn it', can: 'Pick up the can and hold it over a pot', piece: 'Drag it to the basket',
-    soil: 'Click to set a stone here', stone: 'Click to lift the stone', weed: 'Click to pull the weed', wire: 'Click to wire the tree in, or cut the wires', tool: 'Pick up: {tool}'
+    soil: 'Click to set a stone here', stone: 'Click to lift the stone', weed: 'Click to pull the weed', wire: 'Click to wire the tree in, or cut the wires', tool: 'Pick up: {tool}',
+    book: 'Open the book', bend: 'Drag to wire and bend this branch · click a wired branch to take the wire off', jin: 'Click to strip the bark ({pct}% of the foliage goes)'
   },
   guideTitle: 'Tending a bonsai',
   guide: [
@@ -219,10 +225,12 @@ const ja: Strings = {
     saved: 'このブラウザに保存', savedKept: 'このブラウザに保存(保護あり)',
     keys: 'キー', version: '第 {v} 版',
     snap: '付け根に吸着', snapOff: 'なし', snapSmall: '近いとき', snapWide: '広め',
-    wholeTree: '樹全体', branchPick: '枝をクリックすると拡大します。', branchCut: 'クリックでここを切ります。', atBase: '枝の付け根', thick: '太さ {n} mm', falls: '葉の {pct}%', tooThick: 'この道具には太すぎます'
+    wholeTree: '樹全体', branchPick: '枝をクリックすると拡大します。', branchCut: 'クリックでここを切ります。', atBase: '枝の付け根', thick: '太さ {n} mm', falls: '葉の {pct}%', tooThick: 'この道具には太すぎます',
+    walk: '歩く', walkTip: '部屋と庭を歩いて回る', walkHelp: 'W A S D か矢印で歩く・ドラッグで見回す・V で戻る', walkTouch: 'パッドを押して歩く・ドラッグで見回す', ask: 'これは何?', askTip: '続けて物をクリックすると説明が出ます(右クリックでも)', askOn: '知りたい物をクリックしてください。', tools: '道具', meters: '樹'
   },
   keys: [
-    ['1 – 9', '樹を見る'], ['A  S  D', '卓・棚・庭'], ['Q W E R T', '鋏・又枝切り・鋸・ピンセット・針金'],
+    ['1 – 9', '樹を見る'], ['A  S  D', '卓・棚・庭'], ['Q W E R T Y', '鋏・又枝切り・鋸・ピンセット・針金・神刀'],
+    ['V', '歩いて回る'], ['右クリック', 'これは何?'],
     ['B', '枝ぶり図'], ['X', '根'], ['Space', '停止'], ['Z', '戻す'], ['P', '写真'], ['F', '全画面'],
     ['[  ]', '卓の上で樹を動かす'], [',  .', '樹を回す'], ['矢印', '視点をずらす'], ['右ドラッグ', '視点をずらす']
   ],
@@ -233,7 +241,8 @@ const ja: Strings = {
     cutter: { name: '又枝切り', use: '又枝切り:指ほどの枝まで。分かれ目で平らに切り取ります。' },
     saw: { name: '鋸', use: '鋸:もっと太い枝に。枝を押さえて前後に引きます。' },
     tweezers: { name: 'ピンセット', use: 'ピンセット:柔らかい芽を摘み、雑草を抜き、石を置いたり外したりします。' },
-    wire: { name: '針金', use: '針金と針金切り:鉢をクリックして樹を固定、もう一度で針金を切ります。' }
+    wire: { name: '針金', use: '針金:枝をドラッグすると針金を掛けて曲げます。針金の掛かった枝をクリックすると外します。鉢をクリックすると樹を固定します。' },
+    knife: { name: '神刀', use: '神刀:枝をクリックすると皮を剥ぎ、白い枯れ枝「神」にします。' }
   },
   woods: { walnut: '胡桃', keyaki: '欅', cedar: '杉', ebony: '黒檀' },
   shapes: { round: '丸', oval: '楕円', rect: '長方', square: '正方', hex: '六角', drum: '太鼓胴' },
@@ -272,14 +281,17 @@ const ja: Strings = {
     needCutter: 'この道具には太すぎます。又枝切りか鋸を。',
     wired: '{species}を針金で鉢に固定しました。', unwired: '針金を切りました。',
     weeded: '雑草を一本抜きました。',
-    stonesFull: 'もう石を置く場所がありません。'
+    stonesFull: 'もう石を置く場所がありません。',
+    bent: '針金を掛けて {deg}° 曲げました。', wireOff: '針金を外しました。枝は形を保ちます。', wireHow: '枝を押さえてドラッグすると曲がります。',
+    jin: '{species}の枝を剥いで神にしました。', jinNo: '太すぎて剥げません。神は幹ではなく枝で作ります。'
   },
   hover: {
     cut: 'ここで切ると葉の {pct}% が落ちます',
     cutNo: 'この道具には太すぎます',
     saw: '鋸挽き:{pct}%',
     look: 'クリックでこの樹を見ます', shelf: 'クリックで卓へ運びます', turn: 'クリックでこの樹を見る、ドラッグで回す', can: '如雨露を持って鉢の上へ', piece: 'かごまでドラッグ',
-    soil: 'クリックで石を置きます', stone: 'クリックで石を外します', weed: 'クリックで雑草を抜きます', wire: 'クリックで針金を掛ける/切る', tool: '持ち替える:{tool}'
+    soil: 'クリックで石を置きます', stone: 'クリックで石を外します', weed: 'クリックで雑草を抜きます', wire: 'クリックで針金を掛ける/切る', tool: '持ち替える:{tool}',
+    book: '本を開く', bend: 'ドラッグで針金を掛けて曲げる・針金のある枝はクリックで外す', jin: 'クリックで皮を剥ぎます(葉の {pct}% がなくなります)'
   },
   guideTitle: '盆栽の手入れ',
   guide: [
@@ -399,10 +411,12 @@ const zh: Strings = {
     saved: '已保存在此浏览器', savedKept: '已保存在此浏览器(受保护)',
     keys: '按键', version: '第 {v} 版',
     snap: '吸附到枝基', snapOff: '关', snapSmall: '靠近时', snapWide: '较宽',
-    wholeTree: '整棵树', branchPick: '点击一根枝条放大查看。', branchCut: '点击在这里剪。', atBase: '枝条基部', thick: '粗 {n} 毫米', falls: '叶量的 {pct}%', tooThick: '这把工具剪不动'
+    wholeTree: '整棵树', branchPick: '点击一根枝条放大查看。', branchCut: '点击在这里剪。', atBase: '枝条基部', thick: '粗 {n} 毫米', falls: '叶量的 {pct}%', tooThick: '这把工具剪不动',
+    walk: '走动', walkTip: '在房间和庭院里走走', walkHelp: 'W A S D 或方向键行走 · 拖动环顾 · 按 V 返回', walkTouch: '按住方向键行走 · 拖动环顾', ask: '这是什么?', askTip: '然后点击任何东西查看说明(也可以右键点击)', askOn: '点击想了解的东西。', tools: '工具', meters: '树'
   },
   keys: [
-    ['1 – 9', '查看某棵树'], ['A  S  D', '桌面、架子、庭院'], ['Q W E R T', '剪刀、凹口剪、锯、镊子、铝线'],
+    ['1 – 9', '查看某棵树'], ['A  S  D', '桌面、架子、庭院'], ['Q W E R T Y', '剪刀、凹口剪、锯、镊子、铝线、神枝刀'],
+    ['V', '四处走动'], ['右键点击', '这是什么?'],
     ['B', '枝干图'], ['X', '根'], ['Space', '暂停'], ['Z', '撤销'], ['P', '拍照'], ['F', '全屏'],
     ['[  ]', '在桌上移动树'], [',  .', '转动树'], ['方向键', '平移视角'], ['右键拖动', '平移视角']
   ],
@@ -413,7 +427,8 @@ const zh: Strings = {
     cutter: { name: '凹口剪', use: '凹口剪:手指粗细以内的枝,贴着分叉平整剪下。' },
     saw: { name: '锯', use: '手锯:更粗的枝。按住枝条来回拉动。' },
     tweezers: { name: '镊子', use: '镊子:掐嫩芽、拔杂草,在盆土上摆放或取走石头。' },
-    wire: { name: '铝线', use: '铝线和断线钳:点击花盆把树固定,再点一次剪断。' }
+    wire: { name: '铝线', use: '铝线:拖动枝条给它缠线并弯曲;点击缠了线的枝条把线取下。点击花盆把树固定。' },
+    knife: { name: '神枝刀', use: '神枝刀:点击枝条剥去树皮,留下泛白的枯枝“神枝”。' }
   },
   woods: { walnut: '胡桃木', keyaki: '榉木', cedar: '杉木', ebony: '乌木' },
   shapes: { round: '圆盆', oval: '椭圆盆', rect: '长方盆', square: '方盆', hex: '六角盆', drum: '鼓钉盆' },
@@ -452,14 +467,17 @@ const zh: Strings = {
     needCutter: '这把工具剪不动。换凹口剪或者锯。',
     wired: '{species}已用铝线固定在盆里。', unwired: '铝线剪断了。',
     weeded: '拔掉了一棵杂草。',
-    stonesFull: '放不下更多石头了。'
+    stonesFull: '放不下更多石头了。',
+    bent: '缠线并弯了 {deg}°。', wireOff: '线取下了,枝条保持形状。', wireHow: '按住枝条拖动来弯曲它。',
+    jin: '{species}的一根枝剥成了神枝。', jinNo: '太粗了,剥不动。神枝用枝条做,不用主干。'
   },
   hover: {
     cut: '这一剪会去掉 {pct}% 的叶子',
     cutNo: '这把工具剪不动这么粗的枝',
     saw: '锯到 {pct}%',
     look: '点击查看这棵树', shelf: '点击搬到桌上', turn: '点击查看这棵树,拖动转动', can: '拿起水壶,举到盆的上方', piece: '拖到篮子里',
-    soil: '点击在这里放一块石头', stone: '点击取走石头', weed: '点击拔掉杂草', wire: '点击固定或剪断铝线', tool: '拿起:{tool}'
+    soil: '点击在这里放一块石头', stone: '点击取走石头', weed: '点击拔掉杂草', wire: '点击固定或剪断铝线', tool: '拿起:{tool}',
+    book: '打开这本书', bend: '拖动给这根枝缠线并弯曲 · 点击缠了线的枝取下铝线', jin: '点击剥皮(会失去 {pct}% 的叶子)'
   },
   guideTitle: '盆景的养护',
   guide: [

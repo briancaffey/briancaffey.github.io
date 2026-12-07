@@ -2,9 +2,9 @@
 // clippings, care and time.
 
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Vector2, Vector3, Color, Ray, Plane, MOUSE, TOUCH,
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Vector2, Vector3, Color, Ray, Plane, MOUSE, TOUCH, Raycaster, Quaternion, Euler, Box3,
   PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace, PMREMGenerator, CanvasTexture,
-  type Material, type WebGLRenderTarget, type InstancedMesh
+  type Material, type WebGLRenderTarget, type InstancedMesh, type Object3D
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -13,6 +13,8 @@ import { SPECIES, type SpeciesId, type StyleId, type Season } from './species'
 import { subtree, type TNode } from './tree'
 import { buildWood, type Wood } from './treeMesh'
 import { dropTexture } from './textures'
+import * as roomParts from './room'
+import * as gardenParts from './garden'
 import { buildRoom, tableSpot, FLOOR, TABLE, BASKET, CAN_REST, SHELF, MAX_TABLE, TOOL_ROLL, type Room } from './room'
 import { Body, type World } from './physics'
 import { BonsaiAudio } from './audio'
@@ -67,7 +69,7 @@ export interface Event extends Message { id: number, day: number }
 
 export type HoverInfo =
   | { kind: 'cut', share: number, ok: boolean, saw: number, look: boolean }
-  | { kind: 'shelf' | 'turn' | 'can' | 'piece' | 'soil' | 'stone' | 'weed' | 'wire' }
+  | { kind: 'shelf' | 'turn' | 'can' | 'piece' | 'soil' | 'stone' | 'weed' | 'wire' | 'book' }
   | { kind: 'tool', tool: ToolId }
 
 export interface GameState {
@@ -90,6 +92,12 @@ export interface GameState {
   schedule: Schedule
   settings: Settings
   wallPhoto: number
+  /** Walking about on foot, as against circling the table. */
+  walk: boolean
+  /** The thing the player asked about, by its key; null when nothing is open. */
+  about: string | null
+  /** Goes up by one each time the book on the table is opened. */
+  guide: number
   /** Whether the browser has agreed to keep the saved garden. */
   kept: boolean
 }
@@ -118,8 +126,29 @@ type Hover =
   | { kind: 'stone', spec: Specimen, index: number, point: Vector3 }
   | { kind: 'weed', spec: Specimen, index: number, point: Vector3 }
   | { kind: 'wire', spec: Specimen }
+  | { kind: 'book' }
 
 const DAY_SECONDS = 12
+/** The thickest limb that training wire will bend, as a radius. */
+const WIRE_REACH = 0.028
+/** The book on the table. */
+const BOOK: Vector3 = (roomParts as unknown as { BOOK?: Vector3 }).BOOK ?? new Vector3(-1.25, 0.03, 0.9)
+/** Eye height of someone standing, above the floor they stand on. */
+const EYE = 3.6
+/** The gap in the screens that leads out to the veranda. */
+const DOOR = { z0: -1.95, z1: 0.85 }
+/** Furniture a walker cannot pass through, as rectangles on the floor. */
+const SOLIDS = [
+  { x0: -TABLE.hx, x1: TABLE.hx, z0: -TABLE.hz, z1: TABLE.hz },
+  { x0: 0.45, x1: 4.75, z0: -4.95, z1: -2.55 },
+  { x0: -3.85, x1: -0.55, z0: -5, z1: -4.1 },
+  { x0: -0.35, x1: 0.25, z0: -4.45, z1: -3.85 }
+]
+/** The ground outside: where the garden wall stands, where the step down is, and what is in the way. */
+const GROUNDS: { wallX: number, stepX: number, z0: number, z1: number, y: number, solids: Array<{ x: number, z: number, r: number }> } = {
+  wallX: -10.6, stepX: -6.9, z0: -6, z1: 5, y: -1.35, solids: [],
+  ...((gardenParts as unknown as { GARDEN_BOUNDS?: object }).GARDEN_BOUNDS ?? {})
+}
 const UP = new Vector3(0, 1, 0)
 const STARTERS: Array<[SpeciesId, StyleId | 'random']> = [['pine', 'moyogi'], ['maple', 'random'], ['juniper', 'random']]
 /** The camera's look-at point may not leave this box, which is the room less a margin. */
@@ -169,6 +198,18 @@ export class BonsaiGame {
   private camGoal: { target: Vector3, pos: Vector3 | null } | null = null
   /** The tree the camera is on, or -1 when it is standing back from the table. */
   private camTree = -1
+  /** A tool just picked up, held near the eye to be looked at before it is used. */
+  private showing: { t: number, from: Vector3 } | null = null
+  private showBox = new Box3()
+  /** A limb being bent with wire. */
+  private bending: { spec: Specimen, node: TNode, grab: Vector3, plane: Plane, total: number, drawn: number } | null = null
+  /** On foot: where the walker stands, where they look, and which way they are moving. */
+  private feet = { x: 0.2, z: 2.9, yaw: 0, pitch: -0.12, fwd: 0, side: 0, y: FLOOR }
+  private looking: { x: number, y: number } | null = null
+  private asking: { x: number, y: number } | null = null
+  /** The next click asks "what is this?" instead of acting: for screens with no right button. */
+  askNext = false
+  private caster = new Raycaster()
   private onState: (s: GameState) => void
   private pmrem: PMREMGenerator
   private env: WebGLRenderTarget | null = null
@@ -191,7 +232,7 @@ export class BonsaiGame {
     this.onState = onState
     this.state = {
       day: 0, season: 'spring', sun: 0.75, speed: 1, music: false, focus: -1, trees: [], onTable: 0, cuts: 0, tidied: 0, clippings: 0,
-      hint: null, events: [], hover: null, canUndo: false, schedule: defaultSchedule(), settings: defaultSettings(), wallPhoto: -1, kept: false
+      hint: null, events: [], hover: null, canUndo: false, schedule: defaultSchedule(), settings: defaultSettings(), wallPhoto: -1, kept: false, walk: false, about: null, guide: 0
     }
 
     const renderer = this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -247,6 +288,8 @@ export class BonsaiGame {
     el.addEventListener('pointerup', this.onUp)
     el.addEventListener('pointercancel', this.onUp)
     el.addEventListener('pointerleave', this.onLeave)
+    el.addEventListener('pointerdown', this.onAskDown)
+    el.addEventListener('pointerup', this.onAskUp)
     document.addEventListener('visibilitychange', this.onVisibility)
     window.addEventListener('pagehide', this.onHide)
 
@@ -540,6 +583,8 @@ export class BonsaiGame {
     if (this.state.settings.tool === tool) { return }
     this.state.settings.tool = tool
     this.kit.select(tool)
+    // Bring it up to the eye for a moment: a new tool is looked at before it is used.
+    this.showing = { t: 0, from: this.kit.slot(tool, new Vector3()) }
     this.audio.start(); this.audio.click()
     this.hover = null; this.showHover()
     this.saveSoon()
@@ -774,6 +819,8 @@ export class BonsaiGame {
     el.removeEventListener('pointerup', this.onUp)
     el.removeEventListener('pointercancel', this.onUp)
     el.removeEventListener('pointerleave', this.onLeave)
+    el.removeEventListener('pointerdown', this.onAskDown)
+    el.removeEventListener('pointerup', this.onAskUp)
     document.removeEventListener('visibilitychange', this.onVisibility)
     window.removeEventListener('pagehide', this.onHide)
     for (const p of this.pieces) { this.disposePiece(p) }
@@ -882,6 +929,7 @@ export class BonsaiGame {
     spec: (id?: number) => this.spec(id ?? this.state.focus),
     trees: () => this.trees,
     pieces: () => this.pieces.length,
+    eye: () => ({ x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z }),
     info: () => ({ ...this.renderer.info.render, pixelRatio: this.pixelRatio, shadowEvery: this.shadowEvery }),
     cutRandom: (minOrder = 1) => {
       const spec = this.spec(this.state.focus)
@@ -1038,7 +1086,7 @@ export class BonsaiGame {
     // tweezers only take what they can pinch; the wire tool takes no wood.
     const lo = new Vector3(); const ld = new Vector3(); const u = new Vector3(); const w0 = new Vector3(); const c = new Vector3()
     const snap = [0, 0.011, 0.03][this.state.settings.snap] as number
-    if (tool !== 'wire') {
+    {
       for (const spec of this.trees) {
         if (spec.where !== 'table' || spec.moving) { continue }
         if (this.hitSphere(spec.mid(c), spec.radius + 0.05) < 0) { continue }
@@ -1047,6 +1095,7 @@ export class BonsaiGame {
           const par = n.parent
           if (!par || !par.parent || n.pos.y < 0.004) { continue }
           if (tool === 'tweezers' && n.radius > TOOL_REACH.tweezers) { continue }
+          if (tool === 'wire' && n.radius > WIRE_REACH) { continue }
           u.copy(n.pos).sub(par.pos)
           w0.copy(lo).sub(par.pos)
           const b = ld.dot(u); const cc = u.dot(u); const d = ld.dot(w0); const e = u.dot(w0)
@@ -1085,6 +1134,8 @@ export class BonsaiGame {
           if (s > 0 && s < near && id !== tool) { near = s; best = { kind: 'tool', tool: id } }
         }
       }
+      // The book on the table.
+      { const s = this.hitSphere(BOOK, 0.17); if (s > 0 && s < near) { near = s; best = { kind: 'book' } } }
       // The can, a pot to turn, or a tree on the shelf.
       if (this.can.idle && this.state.settings.showCan) {
         const s = this.hitSphere(this.can.centre, 0.17)
@@ -1129,6 +1180,8 @@ export class BonsaiGame {
       if (Math.hypot(st.x - local.x, st.z - local.z) < st.s * 1.2) { return { s, hover: { kind: 'stone', spec, index: i, point: world } } }
     }
     if (Math.hypot(local.x, local.z) < spec.tree.girth * 1.6) { return null }
+    // A stone needs room: not hard against the wall of the pot.
+    if (!spec.pot.inside(local.x, local.z, 0.2)) { return null }
     return { s, hover: { kind: 'soil', spec, x: local.x, z: local.z, point: world } }
   }
 
@@ -1170,14 +1223,19 @@ export class BonsaiGame {
   private elsewhere (spec: Specimen) { return this.camTree !== -1 && this.camTree !== spec.id }
 
   /** Whether the tool in hand can take this wood. */
-  private reaches (h: Extract<Hover, { kind: 'cut' }>) { return h.radius <= TOOL_REACH[this.state.settings.tool] }
+  private reaches (h: Extract<Hover, { kind: 'cut' }>) {
+    const tool = this.state.settings.tool
+    return h.radius <= (tool === 'wire' ? WIRE_REACH : TOOL_REACH[tool] ?? 0)
+  }
 
   private showHover () {
     const h = this.hover
     const el = this.renderer.domElement
     for (const t of this.trees) { t.highlight(h && h.kind === 'cut' && h.spec === t ? h.node : null) }
     let cursor = 'default'
-    if (h && h.kind === 'cut') {
+    if (this.showing) {
+      this.marker.visible = false
+    } else if (h && h.kind === 'cut') {
       const ok = this.reaches(h)
       this.kit.hold(true)
       this.kit.place(h.point, h.spec.dirToWorld(h.node.dir.clone()), this.camera, h.radius)
@@ -1195,7 +1253,7 @@ export class BonsaiGame {
     } else {
       this.kit.hold(false)
       this.marker.visible = false
-      cursor = !h ? 'default' : h.kind === 'turn' ? 'ew-resize' : h.kind === 'shelf' || h.kind === 'tool' || h.kind === 'wire' ? 'pointer' : 'grab'
+      cursor = !h ? 'default' : h.kind === 'turn' ? 'ew-resize' : h.kind === 'shelf' || h.kind === 'tool' || h.kind === 'wire' || h.kind === 'book' ? 'pointer' : 'grab'
     }
     el.style.cursor = cursor
     // Tell the interface what is under the pointer.
@@ -1243,6 +1301,38 @@ export class BonsaiGame {
       if (hit) { this.can.moveTo(clamp(hit.x, -3, 3), clamp(hit.z, -1.9, 1.7)) }
       return
     }
+    const bend = this.bending
+    if (bend) {
+      // The grabbed point follows the pointer, in the plane that faces the camera, about the joint.
+      this.setRay()
+      const hit = this.ray.intersectPlane(bend.plane, new Vector3())
+      if (hit) {
+        const pivot = bend.spec.toWorld((bend.node.parent as TNode).pos.clone())
+        const from = bend.grab.clone().sub(pivot); const to = hit.clone().sub(pivot)
+        if (from.lengthSq() > 1e-8 && to.lengthSq() > 1e-8) {
+          const reach = from.length()
+          const q = new Quaternion().setFromUnitVectors(from.normalize(), to.normalize())
+          let angle = 2 * Math.acos(clamp(Math.abs(q.w)))
+          // Wood bends only so far before it breaks: about sixty degrees in one go,
+          // and never in a snap, however close to the joint it was grabbed.
+          const most = Math.min(0.2, 1.05 - bend.total)
+          if (angle > most && angle > 1e-6) { q.slerp(new Quaternion(), 1 - most / angle); angle = most }
+          if (angle > 0.004) {
+            bend.total += angle
+            bend.spec.bend(bend.node, q)
+            bend.grab.copy(from.applyQuaternion(q).multiplyScalar(reach).add(pivot))
+            if (this.clock - bend.drawn > 0.05) { bend.drawn = this.clock; bend.spec.rebuild(this.state.settings.guide) }
+          }
+        }
+      }
+      return
+    }
+    if (this.looking) {
+      this.feet.yaw -= (ev.clientX - this.looking.x) * 0.0042
+      this.feet.pitch = clamp(this.feet.pitch - (ev.clientY - this.looking.y) * 0.0036, -1.2, 1.1)
+      this.looking = { x: ev.clientX, y: ev.clientY }
+      return
+    }
     const saw = this.sawing
     if (saw) {
       // Every stroke takes the blade a little deeper; thick wood takes many.
@@ -1252,6 +1342,8 @@ export class BonsaiGame {
       saw.x = ev.clientX; saw.y = ev.clientY
       saw.progress += dist / (260 + saw.hover.radius * 22000)
       this.kit.saw(dist / 26, saw.hover.point)
+      // The blade works its way through as the cut deepens.
+      ;(this.kit as unknown as { bite: number }).bite = Math.min(1, saw.progress)
       this.kit.place(saw.hover.point, saw.hover.spec.dirToWorld(saw.hover.node.dir.clone()), this.camera, saw.hover.radius)
       const dir = Math.sign(dx || dy)
       if ((dir !== saw.dir && dist > 3) || this.clock - saw.sound > 0.16) {
@@ -1260,6 +1352,9 @@ export class BonsaiGame {
       }
       if (saw.progress >= 1) {
         this.sawing = null
+        // The press that sawed is used up: letting go must not count as a click.
+        this.down = null
+        ;(this.kit as unknown as { bite: number }).bite = 0
         this.doCut(saw.hover)
       } else {
         this.state.hover = { kind: 'cut', share: saw.hover.spec.leafShare(saw.hover.node), ok: true, saw: saw.progress, look: false }
@@ -1287,8 +1382,10 @@ export class BonsaiGame {
     this.audio.start()
     this.controls.autoRotate = false
     if (ev.button !== 0) { return }
+    this.showing = null
     this.setPointer(ev)
     this.updateHover()
+    if (this.askNext) { return }
     this.down = { x: ev.clientX, y: ev.clientY, hover: this.hover }
     this.strip = false
     const h = this.hover
@@ -1310,13 +1407,47 @@ export class BonsaiGame {
       this.renderer.domElement.style.cursor = 'grabbing'
     } else if (h && h.kind === 'cut' && this.state.settings.tool === 'saw' && !this.elsewhere(h.spec)) {
       this.sawing = { hover: h, progress: 0, x: ev.clientX, y: ev.clientY, dir: 0, sound: -1 }
+    } else if (h && h.kind === 'cut' && this.state.settings.tool === 'wire' && !this.elsewhere(h.spec)) {
+      const normal = this.camera.getWorldDirection(new Vector3()).negate()
+      this.bending = { spec: h.spec, node: h.node, grab: h.point.clone(), plane: new Plane().setFromNormalAndCoplanarPoint(normal, h.point), total: 0, drawn: 0 }
+    } else if (!h && this.state.walk) {
+      // On foot, dragging on nothing turns the head.
+      this.looking = { x: ev.clientX, y: ev.clientY }
+      this.renderer.domElement.setPointerCapture(ev.pointerId)
     }
   }
 
   private onUp = (ev: PointerEvent) => {
     const d = this.down
     this.down = null
-    this.controls.enabled = true
+    this.controls.enabled = !this.state.walk
+    if (this.askNext && ev.button === 0) {
+      this.askNext = false
+      this.ask(ev)
+      return
+    }
+    if (this.looking) { this.looking = null; return }
+    if (this.bending) {
+      const b = this.bending
+      this.bending = null
+      if (b.total > 0.01) {
+        b.spec.rebuild(this.state.settings.guide)
+        this.worldDirty = true
+        this.audio.click()
+        this.log('bent', { deg: Math.round(b.total * 57.3) })
+      } else if (b.node.wired) {
+        // A click with the cutter on a wired limb takes the wire off; the bend stays.
+        b.spec.tree.wire(b.node, false)
+        b.spec.rebuild(this.state.settings.guide)
+        this.audio.snip(0)
+        this.log('wireOff')
+      } else {
+        this.log('wireHow')
+      }
+      this.saveSoon()
+      this.updateHover()
+      return
+    }
     if (this.drag) {
       const p = this.drag.piece
       this.drag = null
@@ -1348,6 +1479,7 @@ export class BonsaiGame {
       // Let go before the wood is through: the cut is left unfinished.
       if (this.sawing.progress > 0.02) { this.log('sawMore') }
       this.sawing = null
+      ;(this.kit as unknown as { bite: number }).bite = 0
       this.updateHover()
       return
     }
@@ -1357,6 +1489,7 @@ export class BonsaiGame {
       if (h.kind === 'cut') { if (this.elsewhere(h.spec)) { this.setFocus(h.spec.id, true) } else { this.tryCut(h, false) } }
       if (h.kind === 'shelf') { this.moveTree(h.spec.id, 'table') }
       if (h.kind === 'tool') { this.setTool(h.tool) }
+      if (h.kind === 'book') { this.state.guide++; this.audio.slide(); this.pushState() }
       if (h.kind === 'wire') { this.toggleWire(h.spec) }
       if (h.kind === 'weed') { this.pullWeed(h.spec, h.index) }
       if (h.kind === 'stone') { this.liftStone(h.spec, h.index) }
@@ -1370,7 +1503,102 @@ export class BonsaiGame {
 
   private onLeave = () => {
     this.pointerInside = false
-    if (!this.drag && !this.turn && !this.can.held && !this.sawing) { this.hover = null; this.showHover() }
+    if (!this.drag && !this.turn && !this.can.held && !this.sawing && !this.bending) { this.hover = null; this.showHover() }
+  }
+
+  // Right-click, without dragging, asks what a thing is.
+  private onAskDown = (ev: PointerEvent) => { if (ev.button === 2) { this.asking = { x: ev.clientX, y: ev.clientY } } }
+  private onAskUp = (ev: PointerEvent) => {
+    const a = this.asking
+    this.asking = null
+    if (ev.button === 2 && a && Math.hypot(ev.clientX - a.x, ev.clientY - a.y) < 6) { this.ask(ev) }
+  }
+
+  /** Find what is under the pointer and say what it is called. */
+  private ask (ev: PointerEvent) {
+    this.setPointer(ev)
+    this.caster.setFromCamera(this.pointer, this.camera)
+    this.caster.far = 60
+    let key: string | null = null
+    for (const hit of this.caster.intersectObjects(this.scene.children, true)) {
+      const first = hit.object as Mesh
+      const mat = (Array.isArray(first.material) ? first.material[0] : first.material) as (Material & { colorWrite?: boolean }) | undefined
+      // Shade, shafts of light, dust and the unseen sheet that casts the leaf shadows are not things.
+      if (!first.visible || !mat || mat.colorWrite === false || (mat.transparent && !mat.depthWrite) || (first as unknown as { isPoints?: boolean }).isPoints) { continue }
+      // Nor is anything hidden, or the tool in the hand, which is always under the pointer.
+      let shown = true
+      for (let o: Object3D | null = first; o; o = o.parent) { if (!o.visible || o === this.kit.hand || o === this.marker) { shown = false; break } }
+      if (!shown) { continue }
+      for (let o: Object3D | null = first; o && !key; o = o.parent) {
+        if (typeof o.userData.info === 'string') { key = o.userData.info }
+      }
+      // The nearest thing with a name answers; nameless helpers in front of it are looked through.
+      if (key) { break }
+    }
+    this.state.about = key
+    if (key) { this.audio.click() }
+    this.pushState()
+  }
+
+  /** Put the question away. */
+  closeAbout () { this.state.about = null; this.pushState() }
+
+  // ------------------------------------------------------------ on foot
+
+  /** Get up and walk about, or kneel at the table again. */
+  setWalk (on: boolean) {
+    if (on === this.state.walk) { return }
+    this.state.walk = on
+    this.controls.enabled = !on
+    this.controls.autoRotate = false
+    this.camGoal = null
+    this.camTree = -1
+    if (on) {
+      // Stand up where the camera is, facing the way it faces.
+      const p = this.camera.position
+      const f = this.feet
+      f.x = clamp(p.x, -4.3, 4.3); f.z = clamp(p.z, -4.3, 4.3)
+      if (!this.clear(f.x, f.z)) { f.x = 0.2; f.z = 2.9 }
+      const d = this.camera.getWorldDirection(new Vector3())
+      f.yaw = Math.atan2(-d.x, -d.z); f.pitch = clamp(Math.asin(clamp(d.y, -1, 1)), -0.6, 0.4)
+      f.fwd = f.side = 0
+    } else {
+      this.frameAll(false)
+    }
+    this.pushState()
+  }
+
+  /** Which way the walker is being told to go: -1, 0 or 1 on each axis. */
+  setMove (fwd: number, side: number) { this.feet.fwd = fwd; this.feet.side = side }
+
+  /** Whether a person can stand at a point on the floor. */
+  private clear (x: number, z: number): boolean {
+    const m = 0.32
+    const g = GROUNDS
+    const inRoom = Math.abs(x) < 4.72 && Math.abs(z) < 4.72
+    const inDoor = x <= -4.72 && x > -5.3 && z > DOOR.z0 + m && z < DOOR.z1 - m
+    const outside = x <= -5.3 && x > g.wallX + m + 0.9 && z > g.z0 && z < g.z1
+    if (!inRoom && !inDoor && !outside) { return false }
+    for (const b of SOLIDS) { if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m) { return false } }
+    for (const c of g.solids) { if (Math.hypot(x - c.x, z - c.z) < c.r + m) { return false } }
+    return true
+  }
+
+  private stepWalk (dt: number) {
+    const f = this.feet
+    if (f.fwd || f.side) {
+      const sp = 2.6 * dt / Math.hypot(f.fwd, f.side)
+      const dx = (-Math.sin(f.yaw) * f.fwd + Math.cos(f.yaw) * f.side) * sp
+      const dz = (-Math.cos(f.yaw) * f.fwd - Math.sin(f.yaw) * f.side) * sp
+      // Slide along whatever is in the way.
+      if (this.clear(f.x + dx, f.z)) { f.x += dx }
+      if (this.clear(f.x, f.z + dz)) { f.z += dz }
+    }
+    // The room and the veranda are raised; the garden is a step down.
+    const ground = f.x < GROUNDS.stepX ? GROUNDS.y : FLOOR
+    f.y += (ground - f.y) * (1 - Math.exp(-dt * 10))
+    this.camera.position.set(f.x, f.y + EYE, f.z)
+    this.camera.quaternion.setFromEuler(new Euler(f.pitch, f.yaw, 0, 'YXZ'))
   }
 
   private onVisibility = () => { this.last = performance.now(); if (document.hidden) { saveLocal(this.snapshot()); void this.save() } }
@@ -1381,6 +1609,21 @@ export class BonsaiGame {
   /** Cut if the tool can; say why not if it cannot. */
   private tryCut (h: Extract<Hover, { kind: 'cut' }>, direct: boolean) {
     const tool = this.state.settings.tool
+    if (tool === 'wire') { return }
+    if (tool === 'knife') {
+      // The knife does not cut a branch off: it strips it, and the branch becomes deadwood.
+      if (!this.reaches(h) || h.node.order === 0) { this.log('jinNo'); this.audio.knock(0.2); return }
+      const spec = h.spec
+      spec.tree.strip(h.node)
+      this.audio.rasp(true, 0.3)
+      this.kit.cut()
+      spec.rebuild(this.state.settings.guide)
+      this.worldDirty = true
+      this.log('jin', { species: spec.speciesId })
+      this.saveSoon()
+      this.pushState()
+      return
+    }
     if (!this.reaches(h)) { this.log(h.radius > TOOL_REACH.cutter ? 'needSaw' : 'needCutter'); this.audio.knock(0.2); return }
     // The saw is worked by strokes in the room; from the branch view it goes straight through.
     if (tool === 'saw' && !direct) { this.log('sawHow'); return }
@@ -1478,7 +1721,7 @@ export class BonsaiGame {
       const end = n.children.length === 0 || n === root
       if (!end && i % step !== 0) { return }
       const soft = n.leafy && look.kind !== 'none'
-      body.points.push({ local: n.pos.clone().sub(com), r: Math.max(n.radius, soft ? look.size * 0.32 : 0.003), soft })
+      body.points.push({ local: n.pos.clone().sub(com), r: Math.max(n.radius, soft ? look.size * 0.13 : 0.003), soft })
     })
     body.radius = size
     body.leafiness = clamp(leafMass / mass * 1.4)
@@ -1691,6 +1934,7 @@ export class BonsaiGame {
 
   /** Ease the camera toward where it has been asked to look, and keep it in the room. */
   private moveCamera (dt: number) {
+    if (this.state.walk) { this.stepWalk(dt); return }
     const goal = this.camGoal
     if (goal) {
       const k = 1 - Math.exp(-dt * 3.5)
@@ -1741,6 +1985,29 @@ export class BonsaiGame {
     if (this.envTimer > 0) {
       this.envTimer -= dt
       if (this.envTimer <= 0) { this.refreshEnv() }
+    }
+    const show = this.showing
+    if (show) {
+      // Up from the roll to a hand's breadth from the eye, turned over once, and back.
+      show.t += dt
+      const T = 2.4
+      const k = show.t < 0.45 ? show.t / 0.45 : show.t > T - 0.4 ? Math.max(0, (T - show.t) / 0.4) : 1
+      const e = k * k * (3 - 2 * k)
+      const hand = this.kit.hand
+      const fwd = this.camera.getWorldDirection(new Vector3())
+      const up = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)
+      this.kit.hold(true)
+      hand.quaternion.copy(this.camera.quaternion).multiply(new Quaternion().setFromEuler(new Euler(0.3, 0.5 + show.t / T * Math.PI * 2, -0.75)))
+      // Far enough off that the whole tool is in the picture, and held by its middle, not its tip.
+      hand.position.set(0, 0, 0)
+      hand.updateMatrixWorld(true)
+      const box = this.showBox.setFromObject(hand)
+      const mid = box.getCenter(new Vector3())
+      const size = box.getSize(new Vector3()).length()
+      const dist = Math.max(0.7, size / (2 * Math.tan(this.camera.fov * Math.PI / 360)) / 0.62)
+      const at = this.camera.position.clone().addScaledVector(fwd, dist).addScaledVector(up, dist * 0.045).sub(mid)
+      hand.position.lerpVectors(show.from, at, e)
+      if (show.t >= T) { this.showing = null; this.kit.hold(false); this.showHover() }
     }
     this.thumbs.step()
     this.renderer.shadowMap.needsUpdate = this.frameNo % this.shadowEvery === 0

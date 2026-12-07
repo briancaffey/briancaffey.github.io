@@ -99,10 +99,10 @@ export const SPECIES: Record<SpeciesId, Species> = {
     lightTol: 0.35,
     thirst: 0.07,
     foliage: {
-      spring: { kind: 'needle', texture: 'pine', colors: ['#3f7032', '#6d9a3f'], size: 0.105, perNode: 1 },
-      summer: { kind: 'needle', texture: 'pine', colors: ['#2c5a2b', '#467a36'], size: 0.105, perNode: 1 },
-      autumn: { kind: 'needle', texture: 'pine', colors: ['#2a5429', '#4a7434'], size: 0.105, perNode: 1 },
-      winter: { kind: 'needle', texture: 'pine', colors: ['#27492a', '#3d6534'], size: 0.105, perNode: 1 }
+      spring: { kind: 'needle', texture: 'pine', colors: ['#3f7032', '#6d9a3f'], size: 0.105, perNode: 2 },
+      summer: { kind: 'needle', texture: 'pine', colors: ['#2c5a2b', '#467a36'], size: 0.105, perNode: 2 },
+      autumn: { kind: 'needle', texture: 'pine', colors: ['#2a5429', '#4a7434'], size: 0.105, perNode: 2 },
+      winter: { kind: 'needle', texture: 'pine', colors: ['#27492a', '#3d6534'], size: 0.105, perNode: 2 }
     },
     styles: { moyogi: 4, shakan: 2, bunjingi: 2, chokkan: 2, kengai: 1, hankengai: 1, fukinagashi: 1, sokan: 1, ishizuki: 1 }
   },
@@ -250,9 +250,9 @@ export const SPECIES: Record<SpeciesId, Species> = {
     subRatio: 0.7, spread: 32, wander: 0.7, foliageDepth: 3, apical: 0.55, fork: 0.34, flush: 5, growth: 0.0078,
     light: 0.75, lightTol: 0.35, thirst: 0.125,
     foliage: {
-      spring: { kind: 'hang', texture: 'willow', colors: ['#a9cf52', '#d2e27a'], size: 0.12, perNode: 2 },
-      summer: { kind: 'hang', texture: 'willow', colors: ['#6f9e3a', '#93b84a'], size: 0.13, perNode: 2 },
-      autumn: { kind: 'hang', texture: 'willow', colors: ['#c9b032', '#e0cc56'], size: 0.13, perNode: 2 },
+      spring: { kind: 'hang', texture: 'willow', colors: ['#a9cf52', '#d2e27a'], size: 0.12, perNode: 3 },
+      summer: { kind: 'hang', texture: 'willow', colors: ['#6f9e3a', '#93b84a'], size: 0.13, perNode: 3 },
+      autumn: { kind: 'hang', texture: 'willow', colors: ['#c9b032', '#e0cc56'], size: 0.13, perNode: 3 },
       winter: none
     },
     styles: { shidare: 6, shakan: 1 }

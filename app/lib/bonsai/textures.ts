@@ -5,20 +5,20 @@ import { CanvasTexture, RepeatWrapping, SRGBColorSpace, NoColorSpace, LinearMipm
 import { makeRng, rand, clamp, lerp, smooth, pfbm2, pnoise2, pworley2, type Rng } from './rng'
 import type { BarkId } from './species'
 
-type RGB = [number, number, number]
-const hex = (h: string): RGB => {
+export type RGB = [number, number, number]
+export const hex = (h: string): RGB => {
   const n = parseInt(h.slice(1), 16)
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
-const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
+export const mix = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
 
-function canvas (w: number, h: number) {
+export function canvas (w: number, h: number) {
   const c = document.createElement('canvas')
   c.width = w; c.height = h
   return { c, ctx: c.getContext('2d') as CanvasRenderingContext2D }
 }
 
-function tex (c: HTMLCanvasElement, opts: { repeat?: boolean, srgb?: boolean, aniso?: number } = {}): CanvasTexture {
+export function tex (c: HTMLCanvasElement, opts: { repeat?: boolean, srgb?: boolean, aniso?: number } = {}): CanvasTexture {
   const t = new CanvasTexture(c)
   t.colorSpace = opts.srgb === false ? NoColorSpace : SRGBColorSpace
   if (opts.repeat !== false) { t.wrapS = t.wrapT = RepeatWrapping }
@@ -28,7 +28,7 @@ function tex (c: HTMLCanvasElement, opts: { repeat?: boolean, srgb?: boolean, an
 }
 
 /** Paint a canvas pixel by pixel. `fn` gets u, v in [0, 1) and returns colour and height. */
-function paint (w: number, h: number, fn: (u: number, v: number) => { c: RGB, h?: number }) {
+export function paint (w: number, h: number, fn: (u: number, v: number) => { c: RGB, h?: number }) {
   const { c, ctx } = canvas(w, h)
   const img = ctx.createImageData(w, h)
   const height = new Float32Array(w * h)
@@ -45,7 +45,7 @@ function paint (w: number, h: number, fn: (u: number, v: number) => { c: RGB, h?
 }
 
 /** Tangent-space normal map from a tileable height field. */
-function normalFromHeight (height: Float32Array, w: number, h: number, strength: number): HTMLCanvasElement {
+export function normalFromHeight (height: Float32Array, w: number, h: number, strength: number): HTMLCanvasElement {
   const { c, ctx } = canvas(w, h)
   const img = ctx.createImageData(w, h)
   const at = (x: number, y: number) => height[((y + h) % h) * w + ((x + w) % w)] as number
@@ -78,7 +78,7 @@ export function barkSurface (species: BarkId, seed: number): Surface {
   switch (species) {
     case 'pine': {
       // Thick plates separated by deep fissures, each plate layered in flakes.
-      const dark = hex('#1e140f'); const a = hex('#6a4a3a'); const b = hex('#8d6c58'); const g = hex('#5d5049')
+      const dark = hex('#1a110d'); const a = hex('#6a4a3a'); const b = hex('#94705a'); const g = hex('#665a54'); const rust = hex('#9c5a36')
       fn = (u, v) => {
         const wx = u * 5 + 0.35 * pfbm2(u * 4, v * 4, 4, 4, 3, s)
         const wy = v * 3 + 0.3 * pfbm2(u * 4, v * 4, 4, 4, 3, s + 5)
@@ -87,30 +87,38 @@ export function barkSurface (species: BarkId, seed: number): Surface {
         const w2 = pworley2(u * 14 + w1.id * 3, v * 9, 14, 9, s + 9)
         const flake = smooth(0.0, 0.25, w2.f2 - w2.f1)
         const fine = pfbm2(u * 48, v * 32, 48, 32, 3, s + 2)
-        const h = crack * (0.62 + 0.25 * w1.id) + flake * 0.14 * crack + fine * 0.1
+        const tone = pfbm2(u * 2, v * 2, 2, 2, 3, s + 13)
+        const h = crack * (0.6 + 0.3 * w1.id) + flake * 0.2 * crack + fine * 0.1
         let c = mix(a, b, w1.id)
         c = mix(c, g, w2.id * 0.6)
+        // Where a flake has come away the younger bark under it is redder.
+        c = mix(c, rust, (1 - flake) * crack * 0.4 + smooth(0.6, 0.8, tone) * 0.25)
+        c = mix(c, [c[0] * 0.72, c[1] * 0.72, c[2] * 0.74], smooth(0.55, 0.2, tone))
         c = mix(c, dark, 1 - crack * (0.75 + 0.25 * flake))
         c = mix(c, [c[0] * 1.25, c[1] * 1.2, c[2] * 1.15], fine * 0.5)
         return { c, h }
       }
-      strength = 5
+      strength = 7.5
       break
     }
     case 'juniper': {
       // Long stringy fibres that peel in strips.
-      const d = hex('#2a1610'); const a = hex('#6e3e2a'); const b = hex('#9a6044')
+      const d = hex('#2a1610'); const a = hex('#6e3e2a'); const b = hex('#a2664a'); const old = hex('#8c8078')
       fn = (u, v) => {
         const warp = pfbm2(u * 3, v * 2, 3, 2, 3, s) * 1.4
         const n = pfbm2(u * 10 + warp, v * 2, 10, 2, 4, s + 1)
         const ridge = 1 - Math.abs(2 * n - 1)
         const strip = pfbm2(u * 4 + warp * 0.5, v * 1, 4, 1, 2, s + 4)
-        const h = Math.pow(ridge, 1.5) * 0.7 + strip * 0.3
+        const fibre = pfbm2(u * 44 + warp * 3, v * 3, 44, 3, 2, s + 9)
+        const h = Math.pow(ridge, 1.5) * 0.7 + strip * 0.3 + fibre * 0.16
         let c = mix(a, b, strip)
+        // Strips that have hung longest weather to grey.
+        c = mix(c, old, smooth(0.52, 0.75, pfbm2(u * 5 + warp, v * 1, 5, 1, 2, s + 7)) * 0.65)
+        c = mix(c, [c[0] * 1.2, c[1] * 1.16, c[2] * 1.1], fibre * 0.5)
         c = mix(d, c, smooth(0.15, 0.7, ridge))
         return { c, h }
       }
-      strength = 5
+      strength = 6.5
       break
     }
     case 'maple': {
@@ -120,13 +128,16 @@ export function barkSurface (species: BarkId, seed: number): Surface {
         const stripe = pfbm2(u * 9, v * 1, 9, 1, 3, s)
         const blotch = pfbm2(u * 4, v * 3, 4, 3, 4, s + 3)
         const fine = pfbm2(u * 60, v * 60, 60, 60, 2, s + 6)
-        const h = stripe * 0.35 + blotch * 0.3 + fine * 0.08
+        const fis = Math.pow(1 - Math.abs(2 * pfbm2(u * 22, v * 2, 22, 2, 3, s + 9) - 1), 4)
+        const h = stripe * 0.35 + blotch * 0.3 + fine * 0.1 - fis * 0.3
         let c = mix(a, b, stripe)
         c = mix(c, l, smooth(0.58, 0.72, blotch) * 0.7)
+        c = mix(c, hex('#77865a'), smooth(0.5, 0.75, pfbm2(u * 3, v * 2, 3, 2, 3, s + 12)) * 0.4)
+        c = mix(c, d, fis * 0.55)
         c = mix(c, d, smooth(0.6, 0.3, stripe) * 0.4)
         return { c, h }
       }
-      strength = 1.6
+      strength = 2.8
       roughness = 0.82
       break
     }
@@ -138,13 +149,15 @@ export function barkSurface (species: BarkId, seed: number): Surface {
         const w = pworley2(u * 3 + 0.2 * pnoise2(u * 6, v * 30, 6, 30, s), v * 26, 3, 26, s + 2)
         const len = smooth(0.3, 0.08, Math.hypot((w.f1) * 0.35, w.f1 * 1.0)) * (w.id > 0.35 ? 1 : 0)
         const fine = pfbm2(u * 40, v * 40, 40, 40, 2, s + 7)
-        const h = band * 0.25 + len * 0.5 + fine * 0.06
+        const stri = pfbm2(u * 3, v * 64, 3, 64, 2, s + 11)
+        const h = band * 0.25 + len * 0.55 + fine * 0.06 + stri * 0.1
         let c = mix(a, b, band)
+        c = mix(c, [c[0] * 1.35, c[1] * 1.25, c[2] * 1.2], stri * 0.5)
         c = mix(c, t, len * 0.75)
         return { c, h }
       }
-      strength = 1.8
-      roughness = 0.62
+      strength = 3
+      roughness = 0.58
       break
     }
     default: {
@@ -157,13 +170,13 @@ export function barkSurface (species: BarkId, seed: number): Surface {
         const w = pworley2(wx, wy, 6, 5, s)
         const edge = smooth(0.0, 0.1, w.f2 - w.f1)
         const fine = pfbm2(u * 40, v * 40, 40, 40, 3, s + 8)
-        const h = edge * (0.4 + 0.5 * w.id) + fine * 0.12
-        let c = cols[Math.floor(w.id * cols.length) % cols.length] as RGB
+        const h = edge * (0.4 + 0.5 * w.id) + fine * 0.12 + (1 - smooth(0, 0.55, w.f1)) * 0.16
+        let c = mix(cols[Math.floor(w.id * cols.length) % cols.length] as RGB, [133, 120, 104], 0.45)
         c = mix(c, [c[0] * 1.2, c[1] * 1.2, c[2] * 1.2], fine)
         c = mix(d, c, 0.25 + 0.75 * edge)
         return { c, h }
       }
-      strength = 3
+      strength = 4.2
     }
   }
   const p = paint(W, W, fn)
@@ -281,22 +294,31 @@ export function foliageTexture (kind: FoliageTexture): CanvasTexture {
     ctx.strokeStyle = grey(165); ctx.lineWidth = 4
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(128, 256); ctx.stroke()
   } else if (kind === 'willow') {
-    // A hanging twig with slender leaves in pairs. The card hangs from its top edge.
-    ctx.strokeStyle = grey(150); ctx.lineWidth = 3
-    ctx.beginPath(); ctx.moveTo(128, 0); ctx.quadraticCurveTo(140, 120, 124, 250); ctx.stroke()
-    for (let i = 0; i < 15; i++) {
-      const t = i / 14
-      const y = 8 + t * 226; const x = 128 + Math.sin(t * 2.2) * 9
-      const side = i % 2 ? 1 : -1
-      const len = rand(r, 58, 92) * (1 - 0.35 * t)
-      ctx.save(); ctx.translate(x, y); ctx.rotate(side * rand(r, 0.5, 0.95) + Math.PI / 2 - side * Math.PI / 2 + (side > 0 ? 0 : Math.PI))
-      const g = ctx.createLinearGradient(0, -7, 0, 7)
-      const v = Math.floor(rand(r, 190, 255))
-      g.addColorStop(0, grey(v - 50)); g.addColorStop(0.5, grey(v)); g.addColorStop(1, grey(v - 60))
+    // A hanging shoot with small narrow leaves all down it, each drooping
+    // from the stem. The card is about five times as long as it is wide, so
+    // the drawing is squeezed sideways by as much to come out in proportion.
+    const k = 5
+    ctx.save(); ctx.scale(k, 1)
+    const mid = S / k / 2
+    ctx.strokeStyle = grey(150); ctx.lineWidth = 1.3
+    ctx.beginPath(); ctx.moveTo(mid, 0)
+    const bendAt = (y: number) => mid + Math.sin(y / S * 4.2) * 1.6
+    for (let y = 8; y <= 250; y += 8) { ctx.lineTo(bendAt(y), y) }
+    ctx.stroke()
+    const n = 34
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1)
+      const y = 3 + t * 216; const side = i % 2 ? 1 : -1
+      const len = rand(r, 27, 40) * (1 - 0.3 * t * t)
+      ctx.save(); ctx.translate(bendAt(y), y); ctx.rotate(Math.PI / 2 - side * rand(r, 0.3, 0.72))
+      const v = Math.floor(rand(r, 175, 255))
+      const g = ctx.createLinearGradient(0, -3, 0, 3)
+      g.addColorStop(0, grey(v - 45)); g.addColorStop(0.5, grey(v)); g.addColorStop(1, grey(v - 55))
       ctx.fillStyle = g
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.35, -len * 0.13, len, 0); ctx.quadraticCurveTo(len * 0.35, len * 0.13, 0, 0); ctx.fill()
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.4, -3.4, len, 0); ctx.quadraticCurveTo(len * 0.4, 3.4, 0, 0); ctx.fill()
       ctx.restore()
     }
+    ctx.restore()
   } else if (kind === 'ginkgo') {
     // A fan with a notch at the top, on a long stalk.
     const g = ctx.createRadialGradient(128, 210, 20, 128, 210, 190)
@@ -711,29 +733,109 @@ export function bambooLeafTexture (seed: number): CanvasTexture {
   const { c, ctx } = canvas(W, W)
   const r = makeRng(seed)
   ctx.clearRect(0, 0, W, W)
-  ctx.strokeStyle = '#8a8f5a'; ctx.lineWidth = 3
-  ctx.beginPath(); ctx.moveTo(W / 2, W); ctx.quadraticCurveTo(W / 2 + 8, W * 0.6, W / 2 - 4, W * 0.34); ctx.stroke()
+  // `ang` is measured from straight up the card.
   const leaf = (x: number, y: number, ang: number, len: number) => {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang)
-    const g = ctx.createLinearGradient(0, -8, 0, 8)
-    const v = Math.floor(rand(r, 200, 255))
-    g.addColorStop(0, `rgb(${v - 40},${v - 25},${v - 60})`); g.addColorStop(0.5, `rgb(${v},${v},${v - 20})`); g.addColorStop(1, `rgb(${v - 55},${v - 40},${v - 70})`)
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang - Math.PI / 2)
+    const g = ctx.createLinearGradient(0, -9, 0, 9)
+    const v = Math.floor(rand(r, 170, 255))
+    g.addColorStop(0, `rgb(${v - 45},${v - 28},${v - 70})`); g.addColorStop(0.48, `rgb(${v},${v},${v - 24})`); g.addColorStop(0.52, `rgb(${v - 30},${v - 22},${v - 50})`); g.addColorStop(1, `rgb(${v - 60},${v - 42},${v - 80})`)
     ctx.fillStyle = g
     ctx.beginPath(); ctx.moveTo(0, 0)
-    ctx.quadraticCurveTo(len * 0.3, -len * 0.11, len, 0)
-    ctx.quadraticCurveTo(len * 0.3, len * 0.11, 0, 0)
+    ctx.bezierCurveTo(len * 0.12, -len * 0.14, len * 0.5, -len * 0.1, len, 0)
+    ctx.bezierCurveTo(len * 0.5, len * 0.1, len * 0.12, len * 0.14, 0, 0)
     ctx.fill()
     ctx.restore()
   }
-  for (let i = 0; i < 11; i++) {
-    const t = i / 10
-    const y = W * (0.92 - t * 0.6)
-    const x = W / 2 + Math.sin(t * 3) * 6
-    const side = i % 2 ? 1 : -1
-    leaf(x, y, -Math.PI / 2 + side * rand(r, 0.5, 1.25) + rand(r, -0.15, 0.15), rand(r, 78, 118))
+  // A twig with leaves in two ranks toward its end, and one at the tip.
+  const twig = (x0: number, y0: number, ang: number, len: number, n: number, wide: number) => {
+    const x1 = x0 + Math.sin(ang) * len; const y1 = y0 - Math.cos(ang) * len
+    ctx.strokeStyle = '#8a8f5a'; ctx.lineWidth = wide
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke()
+    for (let i = 0; i < n; i++) {
+      const t = 0.35 + 0.65 * i / n
+      const side = i % 2 ? 1 : -1
+      leaf(lerp(x0, x1, t), lerp(y0, y1, t), ang + side * rand(r, 0.35, 0.95), rand(r, 58, 92))
+    }
+    leaf(x1, y1, ang + rand(r, -0.2, 0.2), rand(r, 66, 90))
   }
-  leaf(W / 2 - 4, W * 0.34, -Math.PI / 2 + rand(r, -0.2, 0.2), 84)
+  twig(W / 2, W, 0.5, W * 0.3, 3, 2)
+  twig(W / 2, W * 0.9, -0.62, W * 0.34, 4, 2)
+  twig(W / 2, W * 0.76, 0.36, W * 0.3, 3, 2)
+  twig(W / 2, W, rand(r, -0.05, 0.05), W * 0.62, 6, 3)
   return tex(c, { repeat: false })
+}
+
+/** Pale grit with nothing raked into it: the garden draws the rake lines itself. */
+export function gritSurface (seed: number): Surface {
+  const cols = [hex('#d9d3c2'), hex('#c4bdaa'), hex('#e9e5d8'), hex('#aaa596'), hex('#cfc4ab'), hex('#b9b7ae')]
+  const d = hex('#77725f')
+  const W = 256
+  const p = paint(W, W, (u, v) => {
+    const w = pworley2(u * 44, v * 44, 44, 44, seed)
+    const dome = 1 - smooth(0, 0.6, w.f1)
+    const gap = smooth(0, 0.16, w.f2 - w.f1)
+    const tone = pfbm2(u * 3, v * 3, 3, 3, 3, seed + 4)
+    let c = cols[Math.floor(w.id * cols.length) % cols.length] as RGB
+    c = mix(c, [c[0] * 0.86, c[1] * 0.85, c[2] * 0.82], tone)
+    c = mix(d, c, 0.4 + 0.6 * gap * (0.55 + 0.45 * dome))
+    return { c, h: dome * gap }
+  })
+  return { map: tex(p.c), normalMap: tex(normalFromHeight(p.height, W, W, 2.6), { srgb: false }), roughness: 1 }
+}
+
+/**
+ * The plaster of an earthen garden wall, from the coping (top of the tile)
+ * down to the footing: ochre clay patched and rain-streaked, damp and green
+ * toward the ground. Repeats along the wall only.
+ */
+export function earthWallSurface (seed: number): Surface {
+  const a = hex('#ddd0ae'); const b = hex('#c9b68c'); const pale = hex('#ece5cf'); const damp = hex('#8a8062'); const alga = hex('#6f7a52'); const soot = hex('#5c5443')
+  const W = 512; const H = 256
+  const p = paint(W, H, (u, v) => {
+    const blotch = pfbm2(u * 5, v * 3, 5, 3, 4, seed)
+    const grit = pfbm2(u * 90, v * 45, 90, 45, 2, seed + 3)
+    const strata = pfbm2(u * 2, v * 22, 2, 22, 2, seed + 5)
+    const run = smooth(0.5, 0.78, pfbm2(u * 70, v * 2, 70, 2, 3, seed + 7)) * smooth(0.8, 0.0, v)
+    const w = pworley2(u * 7 + 0.3 * blotch, v * 4, 7, 4, seed + 9)
+    const crack = smooth(0.012, 0.0, w.f2 - w.f1) * smooth(0.6, 0.72, pfbm2(u * 3, v * 2, 3, 2, 2, seed + 11))
+    const foot = smooth(0.6, 1.0, v + 0.2 * (blotch - 0.5))
+    let c = mix(a, b, clamp(blotch * 0.8 + strata * 0.3))
+    c = mix(c, pale, smooth(0.58, 0.8, pfbm2(u * 9, v * 5, 9, 5, 3, seed + 13)) * 0.45)
+    c = mix(c, soot, run * 0.4)
+    c = mix(c, damp, foot * 0.55)
+    c = mix(c, alga, foot * smooth(0.4, 0.7, grit * 0.5 + blotch * 0.5) * 0.55)
+    c = mix(c, [c[0] * 0.7, c[1] * 0.7, c[2] * 0.7], crack * 0.25)
+    c = mix(c, [c[0] * 0.88, c[1] * 0.87, c[2] * 0.85], grit * 0.5)
+    return { c, h: grit * 0.5 + strata * 0.2 + blotch * 0.3 - crack * 0.1 }
+  })
+  return { map: tex(p.c), normalMap: tex(normalFromHeight(p.height, W, H, 1.7), { srgb: false }), roughness: 0.96 }
+}
+
+/** The clipped face of an azalea: small leaves lying every way, the deeper ones in shade. */
+export function hedgeSurface (seed: number): Surface {
+  const W = 256
+  const { c, ctx } = canvas(W, W)
+  const r = makeRng(seed)
+  ctx.fillStyle = '#132010'; ctx.fillRect(0, 0, W, W)
+  const n = 1700
+  for (let i = 0; i < n; i++) {
+    const x = rand(r, 0, W); const y = rand(r, 0, W); const a = rand(r, 0, Math.PI * 2); const l = rand(r, 5, 9)
+    const g = lerp(70, 165, i / n) * rand(r, 0.8, 1.15)
+    ctx.fillStyle = `rgb(${Math.floor(g * 0.52)},${Math.floor(g)},${Math.floor(g * 0.36)})`
+    // Drawn again across each edge so the tile has no seam.
+    for (const ox of [-W, 0, W]) {
+      for (const oy of [-W, 0, W]) {
+        if (x + ox < -10 || x + ox > W + 10 || y + oy < -10 || y + oy > W + 10) { continue }
+        ctx.save(); ctx.translate(x + ox, y + oy); ctx.rotate(a)
+        ctx.beginPath(); ctx.ellipse(0, 0, l, l * 0.42, 0, 0, Math.PI * 2); ctx.fill()
+        ctx.restore()
+      }
+    }
+  }
+  const img = ctx.getImageData(0, 0, W, W).data
+  const height = new Float32Array(W * W)
+  for (let i = 0; i < W * W; i++) { height[i] = (img[i * 4 + 1] as number) / 255 }
+  return { map: tex(c), normalMap: tex(normalFromHeight(height, W, W, 3), { srgb: false }), roughness: 0.82 }
 }
 
 /** A soft round patch of shade, for the contact shadows under things. */

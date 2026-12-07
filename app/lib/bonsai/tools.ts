@@ -1,27 +1,38 @@
-// Hand tools. The four in the roll are modelled on a Japanese beginner's
-// set (wire cutter, trimming shears, concave branch cutter, tweezers with a
-// spatula) and a small pull saw is added for wood too thick for a blade.
-// The tool in use follows the pointer; the rest lie in the roll on the table.
+// Hand tools. Five are modelled on a Japanese beginner's set (trimming
+// shears, concave branch cutter, wire cutter, tweezers with a spatula) with
+// a small pull saw for wood too thick for a blade, and a jin knife for
+// stripping bark. The tool in use follows the pointer; the rest lie in the
+// roll on the table. The models themselves are built in toolParts.ts.
 
 import {
-  Group, Mesh, Shape, ExtrudeGeometry, TorusGeometry, CylinderGeometry, ConeGeometry, BoxGeometry,
-  MeshStandardMaterial, MeshBasicMaterial, Vector3, Matrix4, Box3, Points, PointsMaterial, BufferGeometry, BufferAttribute,
-  type PerspectiveCamera, type Texture, type Object3D
+  Group, Mesh, TorusGeometry, MeshBasicMaterial, Vector3, Matrix4, Quaternion, Box3, Points, PointsMaterial, BufferGeometry, BufferAttribute,
+  type PerspectiveCamera, type Texture
 } from 'three'
 import type { ToolId } from './store'
+import { toolMaterials, buildTools, buildRoll, buildCan, ROSE, type Built, type Roll } from './toolParts'
 
 const X = new Vector3(); const Y = new Vector3(); const Z = new Vector3(); const M = new Matrix4(); const t = new Vector3()
+const Q = new Quaternion()
 const box = new Box3()
+const AXIS_Y = new Vector3(0, 1, 0); const AXIS_Z = new Vector3(0, 0, 1)
 
-export const TOOL_ORDER: ToolId[] = ['shears', 'cutter', 'saw', 'tweezers', 'wire']
+export const TOOL_ORDER: ToolId[] = ['shears', 'cutter', 'saw', 'tweezers', 'wire', 'knife']
 
 /** The thickest wood each tool will go through, as a radius. */
-export const TOOL_REACH: Record<ToolId, number> = { shears: 0.0085, cutter: 0.024, saw: 1, tweezers: 0.0034, wire: 0 }
+export const TOOL_REACH: Record<ToolId, number> = { shears: 0.0085, cutter: 0.024, saw: 1, tweezers: 0.0034, wire: 0, knife: 0.03 }
 
-interface Tool { id: ToolId, group: Group, a: Object3D | null, b: Object3D | null, swing: number }
-
-/** Where the tool roll lies on the table, and how far apart the tools sit in it. */
-const SLOT = 0.17
+/** How much of the roll each tool takes up, side to side; the shears' loops need the most. */
+const PLACE: Record<ToolId, number> = { shears: 0.27, cutter: 0.15, saw: 0.1, tweezers: 0.1, wire: 0.13, knife: 0.1 }
+const MARGIN = 0.045
+const ROLL_W = TOOL_ORDER.reduce((s, id) => s + PLACE[id], 0) + MARGIN * 2
+const ROLL_D = 0.62
+/** Each tool's place in the roll, across it, from the middle. */
+const PLACE_X = (() => {
+  const out = {} as Record<ToolId, number>
+  let x = -ROLL_W / 2 + MARGIN
+  for (const id of TOOL_ORDER) { out[id] = x + PLACE[id] / 2; x += PLACE[id] }
+  return out
+})()
 
 export class ToolKit {
   /** The tool in the hand. */
@@ -29,11 +40,19 @@ export class ToolKit {
   /** The leather roll with the other tools in it. */
   readonly roll = new Group()
   active: ToolId = 'shears'
-  private tools = new Map<ToolId, Tool>()
-  private offsets = new Map<ToolId, number>()
+  /** How far the saw has gone through the wood under it: 0 resting on the near side, 1 through. */
+  bite = 0
+  private tools = new Map<ToolId, Built>()
+  private fits = new Map<ToolId, { y: number, z: number, loop: Mesh }>()
+  private parts: Roll
   private held = false
   private snap = 0
   private stroke = 0
+  /** How far the jaws stand open round the wood they are on. */
+  private gape = 0.2
+  /** Where an edge tool sits in the hand, and the point of its edge that meets the wood. */
+  private grip = new Vector3()
+  private contact = new Vector3()
   private dust: Points
   private dustPos: Float32Array
   private dustVel: Float32Array
@@ -43,122 +62,10 @@ export class ToolKit {
 
   constructor (at: Vector3) {
     const keep = <T extends { dispose(): void }>(x: T): T => { this.disposables.push(x); return x }
-    const steel = keep(new MeshStandardMaterial({ color: '#4a4a52', roughness: 0.38, metalness: 0.85 }))
-    const edge = keep(new MeshStandardMaterial({ color: '#c9ccd2', roughness: 0.2, metalness: 1 }))
-    const brass = keep(new MeshStandardMaterial({ color: '#b8923a', roughness: 0.3, metalness: 1 }))
-    const wood = keep(new MeshStandardMaterial({ color: '#8a5a32', roughness: 0.6 }))
-    const mesh = (geo: BufferGeometry, mat: MeshStandardMaterial, x = 0, y = 0, z = 0) => {
-      const m = new Mesh(keep(geo), mat)
-      m.position.set(x, y, z); m.castShadow = true
-      return m
-    }
-    const flat = (pts: Array<[number, number]>, depth: number) => {
-      const sh = new Shape()
-      pts.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y))
-      sh.closePath()
-      const g = new ExtrudeGeometry(sh, { depth, bevelEnabled: false })
-      g.translate(0, 0, -depth / 2)
-      return g
-    }
-    const add = (id: ToolId, group: Group, a: Object3D | null, b: Object3D | null, swing: number) => {
-      // Drawn a little over life size, so they read from across the table.
-      group.scale.setScalar(1.3)
-      this.tools.set(id, { id, group, a, b, swing })
-    }
-
-    // Trimming shears: slim blades on a long shank, with wide butterfly loops.
-    {
-      const g = new Group(); const a = new Group(); const b = new Group()
-      const blade = flat([[-0.005, -0.01], [0.011, -0.004], [0.009, 0.03], [0.002, 0.098], [-0.002, 0.094], [-0.005, 0.03]], 0.0035)
-      const shank = new CylinderGeometry(0.0045, 0.006, 0.12, 8)
-      const loop = new TorusGeometry(0.04, 0.0055, 8, 24)
-      for (const [half, s] of [[a, 1], [b, -1]] as const) {
-        const bl = mesh(blade, steel, 0, 0, s > 0 ? 0.002 : -0.002); bl.scale.x = s
-        const ed = mesh(new BoxGeometry(0.002, 0.086, 0.004), edge, -0.0035 * s, 0.052, s > 0 ? 0.003 : -0.003); ed.rotation.z = 0.03 * s
-        const sh = mesh(shank, steel, -0.016 * s, -0.064, 0); sh.rotation.z = -0.24 * s
-        const lp = mesh(loop, steel, -0.05 * s, -0.158, 0); lp.scale.set(0.8, 1.35, 1)
-        half.add(bl, ed, sh, lp); g.add(half)
-      }
-      const pin = mesh(new CylinderGeometry(0.0065, 0.0065, 0.012, 10), brass); pin.rotation.x = Math.PI / 2
-      g.add(pin)
-      add('shears', g, a, b, 0.24)
-    }
-    // Concave branch cutter: a short hooked beak on long plain handles. The
-    // jaws meet in a curve, so the cut is a hollow that heals flush.
-    {
-      const g = new Group(); const a = new Group(); const b = new Group()
-      const jaw = flat([[-0.004, -0.012], [0.016, -0.01], [0.026, 0.012], [0.022, 0.04], [0.008, 0.058], [-0.001, 0.056], [0.006, 0.036], [0.004, 0.014]], 0.012)
-      const handle = new CylinderGeometry(0.0065, 0.0075, 0.2, 8)
-      for (const [half, s] of [[a, 1], [b, -1]] as const) {
-        const j = mesh(jaw, steel); j.scale.x = s
-        const ed = mesh(new BoxGeometry(0.003, 0.034, 0.013), edge, 0.0025 * s, 0.04, 0); ed.rotation.z = -0.2 * s
-        const h = mesh(handle, steel, -0.02 * s, -0.11, 0); h.rotation.z = -0.1 * s
-        const tip = mesh(new CylinderGeometry(0.0075, 0.005, 0.03, 8), steel, -0.034 * s, -0.222, 0); tip.rotation.z = -0.42 * s
-        half.add(j, ed, h, tip); g.add(half)
-      }
-      const pin = mesh(new CylinderGeometry(0.009, 0.009, 0.016, 12), steel); pin.rotation.x = Math.PI / 2
-      g.add(pin)
-      add('cutter', g, a, b, 0.2)
-    }
-    // Pull saw: a thin toothed blade in a wooden handle bound with rattan.
-    {
-      const g = new Group()
-      const pts: Array<[number, number]> = [[-0.014, -0.02], [-0.014, 0.19], [-0.004, 0.2]]
-      for (let i = 20; i >= 0; i--) { pts.push([0.012 + (i % 2 ? 0.004 : 0), -0.02 + i * 0.0108]) }
-      const blade = mesh(flat(pts, 0.0016), edge)
-      const handle = mesh(new CylinderGeometry(0.011, 0.013, 0.15, 10), wood, 0, -0.092, 0)
-      g.add(blade, handle)
-      for (let i = 0; i < 5; i++) { g.add(mesh(new TorusGeometry(0.0125, 0.0018, 5, 12), brass, 0, -0.03 - i * 0.006, 0)).rotation.x = Math.PI / 2 }
-      // The teeth meet the wood a hand's width up the blade.
-      blade.position.x = -0.012
-      add('saw', g, null, null, 0)
-    }
-    // Tweezers with a spatula on the heel, for moss, weeds and tamping soil.
-    {
-      const g = new Group(); const a = new Group(); const b = new Group()
-      const prong = new BoxGeometry(0.0045, 0.15, 0.0022)
-      for (const [half, s] of [[a, 1], [b, -1]] as const) {
-        const p = mesh(prong, steel, 0, 0, 0)
-        p.position.set(0.0035 * s, 0.02, 0)
-        half.add(p); g.add(half)
-        half.position.y = -0.055
-      }
-      const spatula = mesh(flat([[-0.004, 0], [0.004, 0], [0.013, -0.03], [0.012, -0.075], [0, -0.09], [-0.012, -0.075], [-0.013, -0.03]], 0.002), steel, 0, -0.105, 0)
-      const neck = mesh(new BoxGeometry(0.008, 0.06, 0.004), steel, 0, -0.08, 0)
-      g.add(spatula, neck)
-      g.position.y = 0
-      add('tweezers', g, a, b, 0.045)
-    }
-    // Wire cutter: a blunt round nose, so it can cut a wire without marking the bark.
-    {
-      const g = new Group(); const a = new Group(); const b = new Group()
-      const jaw = flat([[-0.003, -0.012], [0.016, -0.012], [0.02, 0.008], [0.014, 0.028], [0.002, 0.034], [-0.003, 0.03]], 0.014)
-      const handle = new CylinderGeometry(0.006, 0.007, 0.19, 8)
-      for (const [half, s] of [[a, 1], [b, -1]] as const) {
-        const j = mesh(jaw, steel); j.scale.x = s
-        const h = mesh(handle, steel, -0.022 * s, -0.106, 0); h.rotation.z = -0.13 * s
-        half.add(j, h); g.add(half)
-      }
-      const pin = mesh(new CylinderGeometry(0.008, 0.008, 0.017, 12), brass); pin.rotation.x = Math.PI / 2
-      g.add(pin)
-      add('wire', g, a, b, 0.16)
-    }
-
-    // The roll: dark leather outside, wine cloth inside, a band to hold each tool.
-    const leather = keep(new MeshStandardMaterial({ color: '#2e1c16', roughness: 0.7 }))
-    const cloth = keep(new MeshStandardMaterial({ color: '#5a1722', roughness: 0.95 }))
-    const thread = keep(new MeshStandardMaterial({ color: '#c8a85a', roughness: 0.8 }))
-    const w = SLOT * TOOL_ORDER.length + 0.1; const d = 0.56
-    const base = mesh(new BoxGeometry(w, 0.008, d), leather, 0, 0.004, 0); base.castShadow = false; base.receiveShadow = true
-    const lining = mesh(new BoxGeometry(w - 0.03, 0.002, d - 0.03), cloth, 0, 0.009, 0); lining.castShadow = false; lining.receiveShadow = true
-    const flap = mesh(new BoxGeometry(w, 0.006, d * 0.42), leather, 0, 0.004, -d * 0.71); flap.castShadow = false; flap.receiveShadow = true
-    this.roll.add(base, lining, flap)
-    for (const [x, z, sx, sz] of [[0, d / 2 - 0.008, w - 0.02, 0.003], [0, -d / 2 + 0.008, w - 0.02, 0.003], [w / 2 - 0.008, 0, 0.003, d - 0.02], [-w / 2 + 0.008, 0, 0.003, d - 0.02]] as const) {
-      const st = mesh(new BoxGeometry(sx, 0.001, sz), thread, x, 0.0086, z); st.castShadow = false
-      this.roll.add(st)
-    }
-    const band = mesh(new BoxGeometry(w - 0.05, 0.004, 0.022), leather, 0, 0.013, 0.05); band.castShadow = false
-    this.roll.add(band)
+    const mats = toolMaterials(keep)
+    for (const tool of buildTools(keep, mats)) { this.tools.set(tool.id, tool) }
+    this.parts = buildRoll(this.roll, keep, mats, ROLL_W, ROLL_D)
+    this.roll.userData.info = 'toolroll'
     this.roll.position.copy(at)
     this.rest()
 
@@ -179,33 +86,56 @@ export class ToolKit {
 
   /** World position of each tool's place in the roll, for picking one up. */
   slot (id: ToolId, out: Vector3) {
-    const i = TOOL_ORDER.indexOf(id)
-    return out.set((i - (TOOL_ORDER.length - 1) / 2) * SLOT, 0.03, 0).add(this.roll.position)
+    return out.set(PLACE_X[id], 0.03, 0).add(this.roll.position)
   }
 
-  /** Lay every tool in the roll, centred on the cloth, the one in use lifted a little clear of it. */
+  /** Lay every tool in the roll, under its strap, the one in use drawn out and lifted a little clear. */
   private rest () {
     for (const id of TOOL_ORDER) {
-      const t = this.tools.get(id) as Tool
-      const i = TOOL_ORDER.indexOf(id)
-      this.roll.add(t.group)
-      t.group.position.set((i - (TOOL_ORDER.length - 1) / 2) * SLOT, id === this.active ? 0.03 : 0.016, 0)
-      t.group.rotation.set(-Math.PI / 2, 0, id === this.active ? 0.12 : 0)
-      this.pose(t, 0.12)
+      const tool = this.tools.get(id) as Built
+      const g = tool.group
+      const x = PLACE_X[id]
+      this.roll.add(g)
+      g.position.set(x, 0, 0)
+      g.rotation.set(-Math.PI / 2, 0, 0)
+      this.pose(tool, tool.restOpen)
       // Tools are different lengths and are built around their working end,
-      // so measure each where it lies and slide it to the middle of the lining.
-      let off = this.offsets.get(id)
-      if (off === undefined) {
+      // so measure each where it lies: slide it to the middle of the lining,
+      // set it down on the cloth, and cut its strap loop to fit.
+      let fit = this.fits.get(id)
+      if (!fit) {
         this.roll.updateMatrixWorld(true)
-        box.setFromObject(t.group)
-        off = this.roll.position.z - (box.min.z + box.max.z) / 2
-        this.offsets.set(id, off)
+        box.setFromObject(g, true)
+        const z = this.roll.position.z - (box.min.z + box.max.z) / 2
+        const y = this.roll.position.y + this.parts.top - box.min.y
+        g.position.set(x, y, z)
+        this.roll.updateMatrixWorld(true)
+        const zs = this.roll.position.z + this.parts.strapZ
+        let lo = Infinity; let hi = -Infinity; let top = -Infinity
+        g.traverse((o) => {
+          const geo = (o as Mesh).geometry as BufferGeometry | undefined
+          if (!geo || (o as Mesh).material === undefined) { return }
+          const p = geo.getAttribute('position')
+          for (let i = 0; i < p.count; i++) {
+            t.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld)
+            if (Math.abs(t.z - zs) > 0.016) { continue }
+            lo = Math.min(lo, t.x); hi = Math.max(hi, t.x); top = Math.max(top, t.y)
+          }
+        })
+        if (lo > hi) { lo = this.roll.position.x + x - 0.01; hi = lo + 0.02; top = this.roll.position.y + 0.02 }
+        const loop = this.parts.loop((lo + hi) / 2 - this.roll.position.x, hi - lo, top - this.roll.position.y - 0.01275)
+        fit = { y, z, loop }
+        this.fits.set(id, fit)
       }
-      t.group.position.z = off
+      const out = id === this.active
+      g.position.set(x, fit.y + (out ? 0.022 : 0), fit.z + (out ? 0.03 : 0))
+      g.rotation.set(-Math.PI / 2, 0, out ? 0.1 : 0)
+      fit.loop.scale.y = out ? 0.12 : 1
     }
   }
 
   select (id: ToolId) {
+    if (!this.tools.has(id)) { return }
     this.active = id
     this.held = false
     this.hand.visible = false
@@ -216,10 +146,20 @@ export class ToolKit {
   hold (on: boolean) {
     if (on === this.held) { return }
     this.held = on
-    const t = this.tools.get(this.active) as Tool
+    const tool = this.tools.get(this.active) as Built
+    const g = tool.group
     if (on) {
-      this.hand.add(t.group)
-      t.group.position.set(0, 0, 0); t.group.rotation.set(0, 0, 0)
+      this.hand.add(g)
+      g.rotation.set(0, 0, 0)
+      if (tool.kind === 'edge') {
+        // Turn it so the edge lies along the hand's y axis facing -x, then lean the blade about its own edge.
+        this.contact.copy(tool.work).applyAxisAngle(AXIS_Z, tool.tilt)
+        g.quaternion.setFromAxisAngle(AXIS_Y, tool.lean).multiply(Q.setFromAxisAngle(AXIS_Z, tool.tilt))
+        g.position.copy(this.contact).sub(t.copy(this.contact).applyAxisAngle(AXIS_Y, tool.lean))
+      } else {
+        g.position.set(0, 0, 0)
+      }
+      this.grip.copy(g.position)
       this.hand.visible = true
     } else {
       this.hand.visible = false
@@ -227,34 +167,63 @@ export class ToolKit {
     }
   }
 
-  /** Put the working end of the tool on a branch at `p`, coming from the viewer's lower right. */
+  /**
+   * Put the working part of the tool on a branch whose axis passes through
+   * `p`, the handle coming from the viewer's lower right. Jaws stand open
+   * round the wood with `p` in their bite; the tips of the tweezers pinch
+   * it; the saw's teeth and the knife's edge rest on the bark.
+   */
   place (p: Vector3, branchDir: Vector3, camera: PerspectiveCamera, radius: number) {
+    const tool = this.tools.get(this.active) as Built
     Z.copy(branchDir).normalize()
     t.copy(camera.position).sub(p).normalize()
     X.setFromMatrixColumn(camera.matrixWorld, 0)
     Y.copy(t).multiplyScalar(-0.7).addScaledVector(X, -0.75)
-    t.setFromMatrixColumn(camera.matrixWorld, 1)
-    Y.addScaledVector(t, 0.6)
+    // Which side of the branch an edge is laid on: the side that faces up and toward the viewer.
+    const near = t
+    X.setFromMatrixColumn(camera.matrixWorld, 1)
+    near.addScaledVector(X, 0.6)
+    Y.addScaledVector(X, 0.6)
     Y.addScaledVector(Z, -Y.dot(Z))
     if (Y.lengthSq() < 1e-6) { Y.set(0, 1, 0).addScaledVector(Z, -Z.y) }
     Y.normalize()
     X.copy(Y).cross(Z)
+    if (tool.kind === 'edge' && X.dot(near) < 0) { X.negate(); Z.negate() }
     M.makeBasis(X, Y, Z)
     this.hand.quaternion.setFromRotationMatrix(M)
-    const reach = (this.active === 'saw' ? 0.09 + Math.sin(this.stroke) * 0.05 : this.active === 'tweezers' ? 0.1 : 0.036) * 1.3
-    this.hand.position.copy(p).addScaledVector(Y, -reach - radius)
-    if (this.active === 'saw') { this.hand.position.addScaledVector(X, radius + 0.004) }
+    if (tool.kind === 'edge') {
+      const saw = tool.id === 'saw'
+      const depth = radius * (1 - 2 * (saw ? Math.min(1, Math.max(0, this.bite)) : 0))
+      this.hand.position.copy(p).addScaledVector(X, depth).sub(t.copy(this.contact).applyQuaternion(this.hand.quaternion))
+      if (saw) { this.hand.position.addScaledVector(Y, Math.sin(this.stroke) * 0.05) }
+    } else if (tool.kind === 'jaws') {
+      // Open far enough that both edges touch the bark with the wood at the preferred place in the bite.
+      const s = Math.min(1, (radius + tool.e) / tool.biteAt)
+      this.gape = Math.min(tool.maxOpen, Math.max(tool.minOpen, Math.asin(s) - tool.beta))
+      const at = Math.min(tool.len * 0.9, (radius + tool.e) / Math.sin(this.gape + tool.beta))
+      this.hand.position.copy(p).addScaledVector(Y, -at)
+    } else {
+      this.gape = Math.min(tool.maxOpen, Math.max(tool.minOpen, Math.asin(Math.min(1, (radius + 0.0012) / tool.len))))
+      this.hand.position.copy(p).addScaledVector(Y, -tool.len * Math.cos(this.gape))
+    }
   }
 
-  /** Stand the tool on a point of the soil, tip down. */
+  /** Stand the tool on a point of the soil, tip down: its tips land on `p`. */
   point (p: Vector3, camera: PerspectiveCamera) {
+    const tool = this.tools.get(this.active) as Built
     X.setFromMatrixColumn(camera.matrixWorld, 0)
-    Y.set(0, -1, 0).addScaledVector(X, -0.45).normalize()
+    // Leaning to the right and a little toward the viewer, as a hand would hold it.
+    t.copy(camera.position).sub(p).setY(0).normalize()
+    Y.set(0, -1, 0).addScaledVector(X, -0.45).addScaledVector(t, -0.22).normalize()
     Z.copy(X).cross(Y).normalize()
     X.copy(Y).cross(Z)
     M.makeBasis(X, Y, Z)
     this.hand.quaternion.setFromRotationMatrix(M)
-    this.hand.position.copy(p).addScaledVector(Y, -0.13)
+    this.gape = tool.kind === 'pinch' ? 0.011 : tool.minOpen
+    t.copy(tool.tip)
+    if (tool.kind === 'pinch') { t.y *= Math.cos(this.gape) }
+    t.applyQuaternion(tool.group.quaternion).add(this.grip).applyQuaternion(this.hand.quaternion)
+    this.hand.position.copy(p).sub(t)
   }
 
   cut () { this.snap = 1 }
@@ -270,20 +239,22 @@ export class ToolKit {
     }
   }
 
-  private pose (tool: Tool, open: number) {
+  /** Swing the two halves `angle` radians apart from closed, each way. */
+  private pose (tool: Built, angle: number) {
     if (!tool.a || !tool.b) { return }
-    if (tool.id === 'tweezers') {
-      tool.a.rotation.z = -tool.swing * open; tool.b.rotation.z = tool.swing * open
-    } else {
-      tool.a.rotation.z = -0.03 - tool.swing * open; tool.b.rotation.z = 0.03 + tool.swing * open
-    }
+    tool.a.rotation.z = -angle; tool.b.rotation.z = angle
   }
 
   update (dt: number) {
     if (this.snap > 0) { this.snap = Math.max(0, this.snap - dt * 5) }
     // Close fast, reopen slowly.
     const closed = this.snap > 0.6 ? (1 - this.snap) / 0.4 : this.snap / 0.6
-    if (this.held) { this.pose(this.tools.get(this.active) as Tool, 1 - closed) }
+    if (this.held) {
+      const tool = this.tools.get(this.active) as Built
+      this.pose(tool, this.gape * (1 - closed))
+      // The knife is drawn along the branch as it pares.
+      if (tool.id === 'knife') { tool.group.position.copy(this.grip).addScaledVector(AXIS_Z, -closed * 0.035) }
+    }
     let live = false
     for (let i = 0; i < this.dustLife.length; i++) {
       if ((this.dustLife[i] as number) <= 0) { continue }
@@ -309,7 +280,6 @@ export function cutMarker () {
 
 export interface PotTarget { id: number, x: number, z: number, r: number, rim: number, soil: number }
 
-const ROSE = new Vector3(-0.36, 0.135, 0)
 const GRAV = 7
 
 /**
@@ -340,19 +310,7 @@ export class WateringCan {
   private floorY = 0
 
   constructor (rest: Vector3, sprite: Texture) {
-    const copper = new MeshStandardMaterial({ color: '#b8703a', roughness: 0.28, metalness: 0.92 })
-    const body = new Mesh(new CylinderGeometry(0.085, 0.1, 0.17, 24), copper)
-    const lip = new Mesh(new TorusGeometry(0.085, 0.006, 6, 24), copper)
-    lip.rotation.x = Math.PI / 2; lip.position.y = 0.085
-    const spout = new Mesh(new CylinderGeometry(0.011, 0.02, 0.3, 10), copper)
-    spout.position.set(-0.2, 0.05, 0); spout.rotation.z = 1.05
-    const rose = new Mesh(new ConeGeometry(0.035, 0.05, 14), copper)
-    rose.position.set(-0.345, 0.125, 0); rose.rotation.z = 1.05 + Math.PI
-    const handle = new Mesh(new TorusGeometry(0.075, 0.009, 8, 20, Math.PI * 1.1), copper)
-    handle.position.set(0.085, 0.03, 0); handle.rotation.z = -Math.PI / 2 - 0.15
-    this.group.add(body, lip, spout, rose, handle)
-    for (const m of [body, lip, spout, rose, handle]) { m.castShadow = true; this.disposables.push(m.geometry) }
-    this.disposables.push(copper)
+    buildCan(this.group, x => { this.disposables.push(x); return x })
     this.rest.copy(rest).setY(rest.y + 0.086)
     this.group.position.copy(this.rest)
     this.goal.copy(this.rest)

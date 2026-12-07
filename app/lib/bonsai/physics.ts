@@ -66,11 +66,13 @@ export class Body {
       this.quat.premultiply(dq).normalize()
     }
 
+    let touching = 0
     for (const cp of this.points) {
       rel.copy(cp.local).applyQuaternion(this.quat)
       p.copy(this.pos).add(rel)
       const depth = contact(p, cp.r, world, n)
       if (depth <= 0) { continue }
+      touching++
       vp.copy(this.ang).cross(rel).add(this.vel)
       const vn = vp.dot(n)
       if (vn < 0) {
@@ -93,13 +95,24 @@ export class Body {
         }
         if (-vn > this.impact) { this.impact = -vn; this.impactSoft = cp.soft }
       }
-      this.pos.addScaledVector(n, Math.min(depth, 0.05) * 0.5)
+      // Ease out of the surface. A little overlap is left alone, or the piece
+      // would be pushed out and fall back in for ever.
+      if (depth > 0.0015) { this.pos.addScaledVector(n, Math.min(depth - 0.0015, 0.05) * 0.4) }
+    }
+    // Something lying on a surface loses its energy to it quickly: without
+    // this a twig rocks on its contact points and never settles.
+    if (touching && !this.held) {
+      const k = Math.exp(-(touching > 1 ? 9 : 4) * dt)
+      this.vel.x *= k; this.vel.z *= k
+      this.ang.multiplyScalar(Math.exp(-(touching > 1 ? 12 : 5) * dt))
+      if (this.vel.y > 0) { this.vel.y *= k }
     }
 
     if (!this.held) {
-      if (this.vel.lengthSq() < 0.004 && this.ang.lengthSq() < 0.15) {
+      // Slow and resting on something: count it as still, and let it sleep.
+      if (touching && this.vel.lengthSq() < 0.03 && this.ang.lengthSq() < 0.9) {
         this.still += dt
-        if (this.still > 0.5) { this.sleeping = true; this.vel.set(0, 0, 0); this.ang.set(0, 0, 0) }
+        if (this.still > 0.3) { this.sleeping = true; this.vel.set(0, 0, 0); this.ang.set(0, 0, 0) }
       } else { this.still = 0 }
     }
     if (this.pos.y < world.floor - 2) { this.pos.y = world.floor + this.radius; this.vel.set(0, 0, 0) }

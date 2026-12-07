@@ -15,7 +15,7 @@ const ARTICLE = '/2026/12/06/bonsai-simulator-threejs'
 
 type Hook = {
   state: { cuts: number, trees: unknown[] }
-  debug: { cutRandom(order: number): boolean, pieces(): number }
+  debug: { cutRandom(order: number): boolean, pieces(): number, eye(): { x: number, y: number, z: number } }
 }
 
 const pieces = (page: Page) => page.evaluate(() => (window as unknown as { __bonsai: Hook }).__bonsai.debug.pieces())
@@ -34,7 +34,7 @@ test('the bonsai article lays out around its widget', async ({ page }) => {
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
 })
 
-test('bonsai simulator starts, prunes, grows a tree, changes tools and language and goes full screen', async ({ page }) => {
+test('bonsai simulator starts, prunes, grows a tree, changes tools and language, answers questions, walks and goes full screen', async ({ page }) => {
   test.skip(!!process.env.CI, 'needs a real graphics card')
   test.setTimeout(180_000)
   const errors: string[] = []
@@ -94,6 +94,42 @@ test('bonsai simulator starts, prunes, grows a tree, changes tools and language 
     await page.getByTestId('bonsai-branch-toggle').click()
     await expect(page.getByTestId('bonsai-branch')).toBeVisible()
     await page.getByTestId('bonsai-branch-toggle').click()
+  })
+
+  await test.step('the jin knife is in the roll, and the feed folds away', async () => {
+    await page.getByTestId('bonsai-tool-knife').click()
+    await expect(page.getByTestId('bonsai-tool-knife')).toHaveClass(/dock__b--on/)
+    await page.getByTestId('bonsai-tool-shears').click()
+    const feed = page.getByTestId('bonsai-feed')
+    const open = await feed.evaluate(el => !el.classList.contains('feed--shut'))
+    await page.getByTestId('bonsai-feed-toggle').click()
+    await expect(feed).toHaveClass(open ? /feed--shut/ : /^(?!.*feed--shut)/)
+  })
+
+  await test.step('asking about a thing opens its card', async () => {
+    await page.getByTestId('bonsai-ask').click()
+    const box = await widget.boundingBox()
+    if (!box) { throw new Error('no widget') }
+    // The middle of the picture is always something: a tree, its pot, the table or the wall.
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.55)
+    await expect(page.getByTestId('bonsai-about')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('bonsai-about').locator('h3')).not.toBeEmpty()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('bonsai-about')).toBeHidden()
+  })
+
+  await test.step('walking about on foot', async () => {
+    const eye = () => page.evaluate(() => { const p = (window as unknown as { __bonsai: Hook }).__bonsai.debug.eye(); return p.x + p.z * 100 })
+    await page.getByTestId('bonsai-walk').click()
+    await expect(widget).toHaveClass(/bonsai--walk/)
+    const before = await eye()
+    await widget.hover()
+    await page.keyboard.down('s')
+    await page.waitForTimeout(600)
+    await page.keyboard.up('s')
+    expect(await eye()).not.toBe(before)
+    await page.getByTestId('bonsai-walk').click()
+    await expect(widget).not.toHaveClass(/bonsai--walk/)
   })
 
   await test.step('a photograph goes into the book', async () => {

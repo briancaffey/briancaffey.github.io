@@ -1,8 +1,8 @@
 // Turns a skeleton into geometry: swept tubes for the wood, flat caps where
 // it has been cut, and instanced cards for the foliage.
 
-import { BufferGeometry, Float32BufferAttribute, Vector3, Matrix4, Color, type InstancedMesh } from 'three'
-import { makeRng, rand, clamp, smooth, fbm3 } from './rng'
+import { BufferGeometry, Float32BufferAttribute, Vector3, Matrix4, Color, type BufferAttribute, type InstancedMesh } from 'three'
+import { makeRng, rand, clamp, lerp, smooth, fbm3 } from './rng'
 import { subtree, type TNode } from './tree'
 import type { FoliageKind, FoliageLook } from './species'
 
@@ -29,7 +29,7 @@ export function buildWood (root: TNode, opts: WoodOptions): Wood {
   nodes.forEach((n, i) => { n.index = i })
 
   const pos: number[] = []; const nor: number[] = []; const uv: number[] = []; const tint: number[] = []
-  const idx: number[] = []; const vn: number[] = []
+  const idx: number[] = []; const vn: number[] = []; const mossy: number[] = []
   const cpos: number[] = []; const cnor: number[] = []; const cidx: number[] = []
 
   const rs = makeRng(opts.seed)
@@ -62,7 +62,19 @@ export function buildWood (root: TNode, opts: WoodOptions): Wood {
     const { from, first } = starts.pop() as { from: TNode | null, first: TNode }
     const pts: Pt[] = []
     if (from) {
-      pts.push({ p: from.pos, r: Math.min(first.radius * 1.12, from.radius), n: first })
+      // A branch leaves its parent through a collar: wide where it is rooted
+      // in the limb, drawing in to its own girth just clear of the bark.
+      const len = first.pos.distanceTo(from.pos)
+      const clear = from.radius * 1.25 + first.radius
+      if (first.radius > 0.0032 && from.radius > first.radius * 1.15 && len > 1e-4) {
+        pts.push({ p: from.pos, r: Math.min(first.radius * 2.1, from.radius * 0.82), n: first })
+        if (clear < len * 0.8) {
+          pts.push({ p: from.pos.clone().lerp(first.pos, clear * 0.55 / len), r: first.radius * 1.45, n: first })
+          pts.push({ p: from.pos.clone().lerp(first.pos, clear / len), r: first.radius * 1.12, n: first })
+        }
+      } else {
+        pts.push({ p: from.pos, r: Math.min(first.radius * 1.12, from.radius), n: first })
+      }
     } else if (opts.flare) {
       pts.push({ p: root.pos.clone().addScaledVector(UP, -0.07), r: root.radius, n: root })
     }
@@ -125,6 +137,8 @@ export function buildWood (root: TNode, opts: WoodOptions): Wood {
         uv.push(j / m * uRep, v)
         tint.push(0, dead, 0)
         vn.push(pt.n.index)
+        // Moss and lichen gather low on an old trunk, thickest in the folds between the roots.
+        mossy.push(isRootChain ? smooth(0.13, 0.0, pt.p.y) * smooth(0.014, 0.04, r) * (1 - dead) : 0)
       }
       if (i > 0) {
         const r1 = base + (i - 1) * (m + 1); const r2 = base + i * (m + 1)
@@ -142,7 +156,7 @@ export function buildWood (root: TNode, opts: WoodOptions): Wood {
         } else {
           const apex = pos.length / 3
           pos.push(pt.p.x + T.x * r * 1.5 - o.x, pt.p.y + T.y * r * 1.5 - o.y, pt.p.z + T.z * r * 1.5 - o.z)
-          nor.push(T.x, T.y, T.z); uv.push(0.5, v + 0.05); tint.push(0, dead, 0); vn.push(pt.n.index)
+          nor.push(T.x, T.y, T.z); uv.push(0.5, v + 0.05); tint.push(0, dead, 0); vn.push(pt.n.index); mossy.push(0)
           const r2 = base + i * (m + 1)
           for (let j = 0; j < m; j++) { idx.push(r2 + j, r2 + j + 1, apex) }
         }
@@ -155,6 +169,7 @@ export function buildWood (root: TNode, opts: WoodOptions): Wood {
   geometry.setAttribute('normal', new Float32BufferAttribute(nor, 3))
   geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
   geometry.setAttribute('aTint', new Float32BufferAttribute(tint, 3))
+  geometry.setAttribute('aMoss', new Float32BufferAttribute(mossy, 1))
   geometry.setIndex(idx)
   geometry.computeBoundingSphere()
   const caps = new BufferGeometry()
@@ -166,62 +181,64 @@ export function buildWood (root: TNode, opts: WoodOptions): Wood {
 
 // ---------------------------------------------------------------- foliage
 
+/**
+ * The shape one foliage instance draws. Each is a small cluster, not one
+ * card: a tuft of crossed cards for needles and scales, a pair of leaves, a
+ * pair of flowers, or a hanging shoot seen from two sides. Every vertex
+ * has y = 0 where the cluster is attached and y = 1 at its far end.
+ */
 export function foliageGeometry (kind: FoliageKind): BufferGeometry {
   const pos: number[] = []; const nor: number[] = []; const uv: number[] = []; const idx: number[] = []
-  if (kind === 'needle' || kind === 'scale') {
-    // Three cards crossed about the shoot, shaded as if they were a dome.
-    for (let k = 0; k < 3; k++) {
-      const a = k * Math.PI / 3
-      const cx = Math.cos(a); const cz = Math.sin(a)
-      const base = pos.length / 3
-      for (const [x, y] of [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]] as const) {
-        const lean = y * 0.0
-        pos.push(x * cx, y, x * cz + lean)
-        const n = new Vector3(x * cx * 1.6, 0.55 + y * 0.5, x * cz * 1.6).normalize()
-        nor.push(n.x, n.y, n.z)
-        uv.push(x + 0.5, y)
+  const v = new Vector3(); const n = new Vector3()
+  const m = new Matrix4()
+  /** A grid of points pushed through `m`; `at` gives position, normal and uv for each (x, y). */
+  const card = (xs: number[], ys: number[], at: (x: number, y: number) => [number, number, number, number, number, number, number, number]) => {
+    const base = pos.length / 3
+    for (const y of ys) {
+      for (const x of xs) {
+        const a = at(x, y)
+        v.set(a[0], a[1], a[2]).applyMatrix4(m); n.set(a[3], a[4], a[5]).transformDirection(m)
+        pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); uv.push(a[6], a[7])
       }
-      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2)
+    }
+    const w = xs.length
+    for (let j = 0; j < ys.length - 1; j++) {
+      for (let i = 0; i < w - 1; i++) {
+        const a = base + j * w + i
+        idx.push(a, a + 1, a + w, a + 1, a + w + 1, a + w)
+      }
+    }
+  }
+  if (kind === 'needle' || kind === 'scale') {
+    // An inner ring of upright cards and an outer ring leaning away from
+    // them, all shaded as one dome, so the tuft has a middle and an edge.
+    const lean = kind === 'needle' ? 0.6 : 0.95
+    for (let k = 0; k < 6; k++) {
+      const outer = k >= 3
+      const a = k * Math.PI / 3 + (outer ? Math.PI / 6 : 0)
+      m.makeRotationY(a)
+      if (outer) { m.multiply(new Matrix4().makeRotationX(lean)).scale(new Vector3(0.82, 0.8, 0.82)) }
+      card([-0.5, 0.5], [0, 1], (x, y) => [x * (1 + 0.15 * y), y, 0, x * 1.6, 0.55 + y * 0.5, outer ? 0.5 : 0, x + 0.5, y])
     }
   } else if (kind === 'hang') {
-    // A card that hangs: its texture is drawn from the top edge downward.
-    const xs = [-0.5, 0, 0.5]; const ys = [0, 0.5, 1]
-    for (const y of ys) {
-      for (const x of xs) {
-        pos.push(x, y, Math.abs(x) * 0.2 + 0.1 * y * y)
-        const n = new Vector3(-Math.sign(x) * 0.3, -0.1, 1).normalize()
-        nor.push(n.x, n.y, n.z)
-        uv.push(x + 0.5, 1 - y)
-      }
-    }
-    for (let j = 0; j < 2; j++) {
-      for (let i = 0; i < 2; i++) {
-        const a = j * 3 + i
-        idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3)
-      }
+    // A hanging shoot: two long cards crossed about it, curving a little.
+    for (let k = 0; k < 2; k++) {
+      m.makeRotationY(k * Math.PI / 2 + 0.3)
+      card([-0.5, 0.5], [0, 0.25, 0.5, 0.75, 1], (x, y) => [x, y, 0.07 * y * y, x * 0.9, -0.1, 1, x + 0.5, 1 - y])
     }
   } else if (kind === 'blossom') {
-    for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const) {
-      pos.push(x, y, 0); nor.push(x * 0.4, y * 0.4, 1); uv.push(x + 0.5, y + 0.5)
-    }
-    idx.push(0, 1, 2, 1, 3, 2)
+    // Two flowers of a cluster, facing a little apart.
+    card([-0.5, 0.5], [-0.5, 0.5], (x, y) => [x, y, 0, x * 0.4, y * 0.4, 1, x + 0.5, y + 0.5])
+    m.makeRotationY(1.15).multiply(new Matrix4().makeRotationX(-0.5)).scale(new Vector3(0.82, 0.82, 0.82)).setPosition(0.42, 0.22, -0.3)
+    card([-0.5, 0.5], [-0.5, 0.5], (x, y) => [x, y, 0, x * 0.4, y * 0.4, 1, x + 0.5, y + 0.5])
   } else {
-    // A leaf folded along its midrib and drooping toward the tip.
-    const xs = [-0.5, 0, 0.5]; const ys = [0, 0.5, 1]
-    for (const y of ys) {
-      for (const x of xs) {
-        pos.push(x, y, Math.abs(x) * 0.28 - 0.16 * y * y)
-        const n = new Vector3(-Math.sign(x) * 0.3, 0.2 * y, 1).normalize()
-        nor.push(n.x, n.y, n.z)
-        uv.push(x + 0.5, y)
-      }
-    }
-    for (let j = 0; j < 2; j++) {
-      for (let i = 0; i < 2; i++) {
-        const a = j * 3 + i
-        idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3)
-      }
-    }
+    // Two leaves from one bud, each folded along its midrib, set apart like a pair of wings.
+    const leaf = (x: number, y: number): [number, number, number, number, number, number, number, number] =>
+      [x, y, Math.abs(x) * 0.3 - 0.14 * y * y, -Math.sign(x) * 0.32, 0.2 * y, 1, x + 0.5, y]
+    m.makeRotationZ(0.3)
+    card([-0.5, 0, 0.5], [0, 1], leaf)
+    m.makeRotationY(2.3).multiply(new Matrix4().makeRotationX(0.75)).multiply(new Matrix4().makeRotationZ(-0.35)).scale(new Vector3(0.86, 0.86, 0.86))
+    card([-0.5, 0, 0.5], [0, 1], leaf)
   }
   const g = new BufferGeometry()
   g.setAttribute('position', new Float32BufferAttribute(pos, 3))
@@ -232,8 +249,10 @@ export function foliageGeometry (kind: FoliageKind): BufferGeometry {
 }
 
 const SICK = new Color('#a08a48')
-const X = new Vector3(); const Y = new Vector3(); const Z = new Vector3(); const P = new Vector3()
+const X = new Vector3(); const Y = new Vector3(); const Z = new Vector3(); const P = new Vector3(); const D = new Vector3()
 const M = new Matrix4(); const C = new Color(); const C0 = new Color(); const C1 = new Color()
+/** How far apart leaves still belong to one mass of foliage. */
+const PAD: Record<FoliageKind, number> = { needle: 0.075, scale: 0.08, leaf: 0.075, blossom: 0.07, hang: 0.09, none: 0.08 }
 
 /** How many cards a set of nodes needs. */
 export function foliageCount (nodes: TNode[], look: FoliageLook): number {
@@ -244,61 +263,98 @@ export function foliageCount (nodes: TNode[], look: FoliageLook): number {
 }
 
 /**
- * Write one card per leaf into an instanced mesh. Placement is seeded by the
- * node, so a leaf stays put when the tree is rebuilt and when its branch is
- * cut off and becomes a separate object. Returns the instance -> node map.
+ * Write one cluster per leaf into an instanced mesh. Placement is seeded by
+ * the node, so a leaf stays put when the tree is rebuilt and when its branch
+ * is cut off and becomes a separate object. Returns the instance -> node map.
+ *
+ * Each cluster also learns where it sits in the mass of foliage around it:
+ * the direction out of that mass goes to the shader (the `aPad` attribute,
+ * if the mesh has one) so a pad is lit as a rounded whole, and clusters
+ * deep inside or underneath are darkened.
  */
 export function layoutFoliage (mesh: InstancedMesh, nodes: TNode[], look: FoliageLook, origin: Vector3, health: number): Int32Array {
   const map: number[] = []
   if (look.kind === 'none') { mesh.count = 0; return Int32Array.from(map) }
   C0.set(look.colors[0]); C1.set(look.colors[1])
+  const pad = mesh.geometry.getAttribute('aPad') as BufferAttribute | undefined
+  // The leafy nodes, binned, so each can find the middle of its neighbourhood.
+  const cell = PAD[look.kind]
+  const bins = new Map<number, [number, number, number, number]>()
+  const key = (x: number, y: number, z: number) => ((Math.floor(x / cell) + 512) * 1024 + Math.floor(y / cell) + 512) * 1024 + Math.floor(z / cell) + 512
+  for (const n of nodes) {
+    if (!n.leafy) { continue }
+    const k = key(n.pos.x, n.pos.y, n.pos.z)
+    const b = bins.get(k)
+    if (b) { b[0] += n.pos.x; b[1] += n.pos.y; b[2] += n.pos.z; b[3]++ } else { bins.set(k, [n.pos.x, n.pos.y, n.pos.z, 1]) }
+  }
+  const willow = look.kind === 'hang' && look.texture === 'willow'
   let k = 0
   for (const n of nodes) {
     if (!n.leafy) { continue }
     const r = makeRng(n.id * 7919)
     const parent = n.parent ? n.parent.pos : n.pos
     const young = clamp(1 - n.age / 16)
+    // The middle of the foliage round this node, and how much of it there is.
+    let cx = 0; let cy = 0; let cz = 0; let cn = 0
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const b = bins.get(key(n.pos.x + dx * cell, n.pos.y + dy * cell, n.pos.z + dz * cell))
+          if (b) { cx += b[0]; cy += b[1]; cz += b[2]; cn += b[3] }
+        }
+      }
+    }
+    cx /= cn; cy /= cn; cz /= cn
+    const crowd = clamp((cn - 2) / 14)
     for (let j = 0; j < look.perNode; j++) {
       if (k >= mesh.instanceMatrix.count) { break }
       const along = look.perNode > 1 ? rand(r, 0, 0.7) : 0
       P.copy(n.pos).lerp(parent, along)
       P.x += rand(r, -1, 1) * 0.008; P.y += rand(r, -1, 1) * 0.008; P.z += rand(r, -1, 1) * 0.008
+      // Out of the mass, with a lift so that the top of a pad faces the sky.
+      D.set(P.x - cx, P.y - cy + cell * 0.45, P.z - cz)
+      const off = D.length()
+      if (off > 1e-5) { D.multiplyScalar(1 / off) } else { D.set(0, 1, 0) }
       let sx = look.size; let sy = look.size
       const grow = 0.55 + 0.45 * clamp(n.age / 10)
       if (look.kind === 'leaf') {
+        // Leaves stand out from the shoot and turn their faces out of the crown.
         const yaw = rand(r, 0, Math.PI * 2)
-        Y.set(Math.cos(yaw), rand(r, -0.35, 0.25), Math.sin(yaw)).addScaledVector(n.dir, 0.45).normalize()
-        Z.set(rand(r, -0.5, 0.5), 1, rand(r, -0.5, 0.5))
+        Y.set(Math.cos(yaw), rand(r, -0.35, 0.25), Math.sin(yaw)).addScaledVector(n.dir, 0.45).addScaledVector(D, 0.35 * crowd).normalize()
+        Z.set(rand(r, -0.5, 0.5), 1, rand(r, -0.5, 0.5)).addScaledVector(D, 0.6)
         Z.addScaledVector(Y, -Z.dot(Y)).normalize()
         X.copy(Y).cross(Z)
-        const s = rand(r, 0.7, 1.15) * grow
+        const s = rand(r, 0.62, 1.2) * grow
         sx *= s; sy *= s
       } else if (look.kind === 'hang') {
         // Hangs from the shoot: the card's own up axis points at the floor.
-        Y.set(rand(r, -0.16, 0.16), -1, rand(r, -0.16, 0.16)).normalize()
+        const sway = willow ? 0.09 : 0.16
+        Y.set(rand(r, -sway, sway), -1, rand(r, -sway, sway)).normalize()
         const yaw = rand(r, 0, Math.PI * 2)
         X.set(Math.cos(yaw), 0, Math.sin(yaw))
         X.addScaledVector(Y, -X.dot(Y)).normalize()
         Z.copy(X).cross(Y)
         const s = rand(r, 0.7, 1.2) * grow
-        sx *= s * 0.62; sy *= s
+        // A willow's shoots are whips: several times as long as they are wide.
+        if (willow) { sx *= s * 0.42; sy *= s * rand(r, 1.7, 2.6) } else { sx *= s * 0.62; sy *= s }
       } else if (look.kind === 'blossom') {
-        Z.set(rand(r, -1, 1), rand(r, -0.3, 1), rand(r, -1, 1)).normalize()
+        // Flowers face out of the cluster they belong to.
+        Z.set(rand(r, -1, 1), rand(r, -0.3, 1), rand(r, -1, 1)).addScaledVector(D, 0.9 * crowd).normalize()
         X.set(rand(r, -1, 1), rand(r, -1, 1), rand(r, -1, 1))
         X.addScaledVector(Z, -X.dot(Z)).normalize()
         Y.copy(Z).cross(X)
         P.x += rand(r, -1, 1) * 0.016; P.y += rand(r, -1, 1) * 0.016; P.z += rand(r, -1, 1) * 0.016
-        const s = rand(r, 0.75, 1.1)
+        const s = rand(r, 0.7, 1.15)
         sx *= s; sy *= s
       } else {
         const up = look.kind === 'needle' ? 0.85 : 0.95
         const jit = look.kind === 'needle' ? 0.3 : 0.5
-        Y.set(rand(r, -1, 1) * jit, up, rand(r, -1, 1) * jit).addScaledVector(n.dir, 0.5).normalize()
+        Y.set(rand(r, -1, 1) * jit, up, rand(r, -1, 1) * jit).addScaledVector(n.dir, 0.5).addScaledVector(D, 0.3 * crowd).normalize()
         const yaw = rand(r, 0, Math.PI * 2)
         X.set(Math.cos(yaw), 0, Math.sin(yaw))
         X.addScaledVector(Y, -X.dot(Y)).normalize()
         Z.copy(X).cross(Y)
-        const s = rand(r, 0.8, 1.15) * grow
+        const s = rand(r, 0.75, 1.2) * grow
         sy *= s; sx *= s * (look.kind === 'needle' ? 0.95 : 1.05)
       }
       M.set(
@@ -308,8 +364,13 @@ export function layoutFoliage (mesh: InstancedMesh, nodes: TNode[], look: Foliag
         0, 0, 0, 1
       )
       mesh.setMatrixAt(k, M)
+      // Deep in a crowded mass, and on its underside, less light arrives.
+      const depth = smooth(0, cell * 1.1, off)
+      const shade = lerp(1, (0.5 + 0.5 * depth) * (0.78 + 0.22 * smooth(-0.7, 0.2, D.y)), crowd)
+      if (pad) { pad.setXYZW(k, D.x, D.y, D.z, crowd) }
       C.copy(C0).lerp(C1, clamp(r() * 0.8 + young * 0.6))
-      C.multiplyScalar((0.6 + 0.4 * n.light) * rand(r, 0.9, 1.08))
+      C.offsetHSL(rand(r, -0.018, 0.018), 0, 0)
+      C.multiplyScalar((0.6 + 0.4 * n.light) * rand(r, 0.86, 1.1) * (0.72 + 0.4 * shade))
       if (health < 1) { C.lerp(SICK, (1 - health) * 0.75) }
       mesh.setColorAt(k, C)
       map.push(n.index)
@@ -319,5 +380,6 @@ export function layoutFoliage (mesh: InstancedMesh, nodes: TNode[], look: Foliag
   mesh.count = k
   mesh.instanceMatrix.needsUpdate = true
   if (mesh.instanceColor) { mesh.instanceColor.needsUpdate = true }
+  if (pad) { pad.needsUpdate = true }
   return Int32Array.from(map)
 }

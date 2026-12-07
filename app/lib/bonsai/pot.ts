@@ -37,6 +37,8 @@ export interface PotSet {
   rootPaths: Vector3[][]
   /** Height of the soil under a point, or null outside the pot. */
   soilAt (x: number, z: number): number | null
+  /** Whether a point is on the soil and at least `margin` (as a share of the pot) in from the wall. */
+  inside (x: number, z: number, margin: number): boolean
   setMoisture (m: number): void
   /** Fertiliser cakes left on the soil, in feedings. */
   setCakes (amount: number): void
@@ -182,6 +184,7 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) => {
     const m = new Mesh(keep(new BoxGeometry(w, h, d)), standMat)
     m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true
+    m.userData.info = 'stand'
     g.add(m)
   }
   box(shx * 2, 0.03, shz * 2, 0, standH - 0.015, 0)
@@ -226,6 +229,7 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
   const pot = new Mesh(potGeo, potMat)
   pot.position.y = standH
   pot.castShadow = true; pot.receiveShadow = true
+  pot.userData.info = 'pot'
   turn.add(pot)
   // Feet: three under a round pot, four under the rest.
   const feet = shape === 'round' || shape === 'drum' || shape === 'hex' ? 3 : 4
@@ -285,6 +289,7 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
   const soilMat = keep(new MeshStandardMaterial({ map: ss.map, normalMap: ss.normalMap, roughness: 1, color: '#8a7a6a' }))
   const soil = new Mesh(soilGeo, soilMat)
   soil.receiveShadow = true
+  soil.userData.info = 'akadama'
   turn.add(soil)
 
   const m4 = new Matrix4(); const q = new Quaternion(); const s = new Vector3(); const p = new Vector3(); const col = new Color()
@@ -300,7 +305,8 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
 
   // The soil itself: akadama, a hard granular clay, in separate granules, with a
   // little pale pumice and dark lava among it. Each is its own small stone.
-  const grainGeo = keep(lump(0, 0.22, seed))
+  // Eighty faces a grain, with smoothed normals: round enough to read as a pebble, cheap enough for thousands.
+  const grainGeo = keep(lump(1, 0.2, seed))
   const grainMat = keep(new MeshStandardMaterial({ roughness: 0.96 }))
   const nGrain = Math.round(clamp(sx * sz * 7200, 520, 1900))
   const grains = new InstancedMesh(grainGeo, grainMat, nGrain)
@@ -315,6 +321,7 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
     grains.setColorAt(i, col.set(palette[Math.floor(Math.pow(r(), 1.5) * palette.length)] as string).multiplyScalar(rand(r, 0.8, 1.1)))
   }
   grains.receiveShadow = true
+  grains.userData.info = 'akadama'
   turn.add(grains)
 
   // ------------------------------------------------------------ moss
@@ -346,18 +353,20 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
   })
   moss.count = mossAt.length
   moss.receiveShadow = true; moss.castShadow = true
+  moss.userData.info = 'potmoss'
   turn.add(moss)
 
   // ------------------------------------------------------------ stones
   const st = shared('stone', seed, v => stoneSurface(13 + v))
   const stoneMat = keep(new MeshStandardMaterial({ map: st.map, normalMap: st.normalMap, roughness: 0.85 }))
-  const stoneGeo = keep(lump(2, 0.3, seed + 4))
+  const stoneGeo = keep(lump(3, 0.26, seed + 4))
   const MAX_STONES = 24
   const stones = new InstancedMesh(stoneGeo, stoneMat, MAX_STONES)
   stones.count = 0
   // Few and small, and placed after the mesh is made: never worth culling.
   stones.frustumCulled = false
   stones.castShadow = true; stones.receiveShadow = true
+  stones.userData.info = 'stone'
   turn.add(stones)
 
   // ------------------------------------------------------------ the rock
@@ -391,6 +400,7 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
     const rockMat = keep(new MeshStandardMaterial({ map: rockTex, normalMap: st.normalMap, roughness: 0.9, color: '#b8b4aa' }))
     const rock = new Mesh(geo, rockMat)
     rock.castShadow = true; rock.receiveShadow = true
+    rock.userData.info = 'ishizuki'
     turn.add(rock)
     const nRoot = Math.floor(rand(r, 5, 8))
     for (let i = 0; i < nRoot; i++) {
@@ -418,6 +428,7 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
   const weeds = new InstancedMesh(weedGeo, weedMat, MAX_WEEDS * 3)
   weeds.count = 0
   weeds.frustumCulled = false
+  weeds.userData.info = 'weed'
   turn.add(weeds)
 
   // ------------------------------------------------------------ fertiliser
@@ -434,6 +445,7 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
   cakes.castShadow = true; cakes.receiveShadow = true
   cakes.count = 0
   cakes.frustumCulled = false
+  cakes.userData.info = 'cakes'
   turn.add(cakes)
 
   const dry = new Color(1.1, 1.06, 1.0); const wet = new Color(0.5, 0.42, 0.36)
@@ -452,6 +464,7 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
     baseY,
     rootPaths,
     soilAt,
+    inside: (x: number, z: number, margin: number) => rho(x, z, sx, sz) < 1 - margin,
     setMoisture (m: number) {
       const w = Math.min(1, Math.max(0, m))
       grainMat.color.copy(dry).lerp(wet, w)
@@ -474,6 +487,10 @@ export function buildPot (style: Style, conifer: boolean, seed: number): PotSet 
     },
     setStones (list: Stone[]) {
       const n = Math.min(MAX_STONES, list.length)
+      // A stone must sit wholly on the soil: pull in any that would overhang the rim.
+      for (const o of list) {
+        for (let k = 0; k < 12 && rho(o.x, o.z, sx, sz) > 0.84 - o.s; k++) { o.x *= 0.94; o.z *= 0.94 }
+      }
       for (let i = 0; i < n; i++) {
         const o = list[i] as Stone
         const rr = makeRng(o.k)
