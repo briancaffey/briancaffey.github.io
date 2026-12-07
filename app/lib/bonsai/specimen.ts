@@ -88,6 +88,7 @@ export class Specimen {
   private wires: Mesh[] = []
   private rootMesh: Mesh | null = null
   private clasp: Mesh[] = []
+  private coils: Mesh[] = []
   glass = false
   private assets: TreeAssets
 
@@ -108,7 +109,7 @@ export class Specimen {
     const bark = assets.bark(d.species)
     this.woodMesh = new Mesh(new BufferGeometry(), bark)
     this.capMesh = new Mesh(new BufferGeometry(), assets.capMat)
-    for (const m of [this.woodMesh, this.capMesh]) { m.castShadow = true; m.receiveShadow = true }
+    for (const m of [this.woodMesh, this.capMesh]) { m.castShadow = true; m.receiveShadow = true; m.userData.info = 'species:' + d.species }
     this.treeGroup.add(this.woodMesh, this.capMesh)
     this.treeGroup.position.set(0, this.pot.baseY - 0.004, 0)
     this.pot.turn.add(this.treeGroup)
@@ -276,7 +277,7 @@ export class Specimen {
       const made = this.assets.makeFoliage(wood.nodes, this.look, ZERO, this.care.health, 1.5)
       f = this.foliage = made.mesh
       this.foliageNode = made.map
-      if (f) { this.treeGroup.add(f) }
+      if (f) { f.userData.info = 'species:' + this.speciesId; this.treeGroup.add(f) }
     }
     if (f) {
       f.boundingSphere = new Sphere(this.centre.clone(), this.radius)
@@ -301,7 +302,50 @@ export class Specimen {
     }
     this.foliageBase = f && f.instanceColor ? Float32Array.from((f.instanceColor.array as Float32Array).subarray(0, f.count * 3)) : new Float32Array(0)
     this.hiNode = null
+    this.drawWire()
     if (this.glass) { this.growRoots() }
+  }
+
+  /** Copper wire coiled along every limb that has been wired. */
+  private drawWire () {
+    for (const c of this.coils) { c.removeFromParent(); c.geometry.dispose() }
+    this.coils = []
+    const N = new Vector3(); const B = new Vector3(); const T = new Vector3()
+    for (const n of this.wood.nodes) {
+      // Start a coil only where a wired run begins.
+      if (!n.wired || !n.parent || (n.parent.wired && n.parent.children[0] === n)) { continue }
+      const pts: Vector3[] = []
+      let prev: TNode = n.parent; let m: TNode | undefined = n; let turn = 0
+      // The gauge follows the limb: about a third of its thickness, as a grower would choose.
+      const gauge = Math.min(0.0048, Math.max(0.0021, n.radius * 0.3))
+      const pitch = Math.max(0.013, n.radius * 2.4)
+      while (m && m.wired && pts.length < 700) {
+        const len = prev.pos.distanceTo(m.pos)
+        T.copy(m.pos).sub(prev.pos).normalize()
+        N.set(0, 1, 0); if (Math.abs(T.y) > 0.9) { N.set(1, 0, 0) }
+        N.cross(T).normalize(); B.copy(T).cross(N)
+        const steps = Math.max(2, Math.round(len / (pitch / 5)))
+        for (let i = 0; i < steps; i++) {
+          const f = i / steps
+          const r = lerp(prev.radius, m.radius, f) + gauge * 0.9
+          turn += len / steps / pitch * Math.PI * 2
+          pts.push(prev.pos.clone().lerp(m.pos, f).addScaledVector(N, Math.cos(turn) * r).addScaledVector(B, Math.sin(turn) * r))
+        }
+        prev = m; m = m.children[0]
+      }
+      if (pts.length < 4) { continue }
+      const coil = new Mesh(new TubeGeometry(new CatmullRomCurve3(pts), pts.length * 2, gauge, 6), wireMat)
+      coil.castShadow = this.where === 'table'
+      coil.userData.info = 'wire'
+      this.treeGroup.add(coil)
+      this.coils.push(coil)
+    }
+  }
+
+  /** Bend a limb about its joint by a turn given in the room's space. */
+  bend (node: TNode, turn: Quaternion) {
+    const r = this.treeGroup.getWorldQuaternion(new Quaternion())
+    this.tree.bend(node, r.clone().invert().multiply(turn).multiply(r))
   }
 
   /** Light up everything that would come away if `node` were cut. */
@@ -414,6 +458,7 @@ export class Specimen {
     this.foliage?.dispose()
     for (const w of this.wires) { w.geometry.dispose() }
     for (const c of this.clasp) { c.geometry.dispose() }
+    for (const c of this.coils) { c.geometry.dispose() }
     this.rootMesh?.geometry.dispose()
     this.pot.dispose()
   }

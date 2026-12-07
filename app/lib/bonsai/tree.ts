@@ -13,7 +13,7 @@
 //    of a limb is the sum of what it carries. Wood never gets thinner, so a
 //    trunk remembers every branch it once fed.
 
-import { Vector3 } from 'three'
+import { Vector3, Quaternion } from 'three'
 import { makeRng, rand, randInt, clamp, lerp, smooth, noise3, type Rng } from './rng'
 import { SPECIES, STYLES, type Species, type Style, type SpeciesId, type StyleId } from './species'
 
@@ -52,6 +52,8 @@ export class TNode {
   index = 0
   /** How many young internodes in a row end at this node: 0 for old wood. */
   ext = 0
+  /** Wrapped in training wire. */
+  wired = false
   /** Girth of this trunk against the tree's main trunk. */
   gs = 1
 
@@ -128,7 +130,7 @@ export class Tree {
       f[o + 1] = n.pos.x; f[o + 2] = n.pos.y; f[o + 3] = n.pos.z
       f[o + 4] = n.radius; f[o + 5] = n.trunkT
       f[o + 6] = n.age; f[o + 7] = n.rest - this.day
-      f[o + 8] = n.order + (n.leafy ? 16 : 0) + (n.cut ? 32 : 0) + (n.dead ? 64 : 0) + n.flush * 128
+      f[o + 8] = n.order + (n.leafy ? 16 : 0) + (n.cut ? 32 : 0) + (n.dead ? 64 : 0) + Math.min(7, n.flush) * 128 + (n.wired ? 1024 : 0)
       f[o + 9] = n.dead ? n.deadAge : n.budTimer
       f[o + 10] = n.gs
     })
@@ -157,7 +159,8 @@ export class Tree {
         n.age = f[o + 6] as number
         n.rest = d.day + (f[o + 7] as number)
         n.leafy = !!(flags & 16); n.cut = !!(flags & 32); n.dead = !!(flags & 64)
-        n.flush = flags >> 7
+        n.flush = (flags >> 7) & 7
+        n.wired = !!(flags & 1024)
         if (n.dead) { n.deadAge = f[o + 9] as number } else { n.budTimer = f[o + 9] as number }
         if (stride > 10) { n.gs = f[o + 10] as number }
         made.push(n)
@@ -597,6 +600,46 @@ export class Tree {
    * Cut the segment that arrives at `node`, a fraction `t` of the way along
    * it from the parent. Returns the root of the piece that comes away.
    */
+  /**
+   * Strip the bark from a branch to make deadwood (jin): everything from
+   * `node` outward dies, drops its foliage and will bleach to silver.
+   * Returns how many leafy nodes were lost.
+   */
+  strip (node: TNode): number {
+    let lost = 0
+    for (const n of subtree(node)) {
+      if (n.leafy) { lost++ }
+      n.dead = true; n.leafy = false; n.deadAge = 30; n.wired = false
+    }
+    this.reindex()
+    return lost
+  }
+
+  /**
+   * Bend a limb: turn everything from `node` outward about the point where
+   * it joins its parent. `q` is the turn, in the tree's own space. The limb
+   * is marked as wired, since wire is what holds a bend.
+   */
+  bend (node: TNode, q: Quaternion) {
+    // A wired limb curves; it does not hinge. The turn is shared out over
+    // the first few joints of the run, each taking an equal part of it.
+    const chain: TNode[] = []
+    for (let n: TNode | undefined = node; n && chain.length < 5; n = n.children[0]) { chain.push(n) }
+    const part = new Quaternion().slerp(q, 1 / chain.length)
+    for (const c of chain) {
+      const pivot = (c.parent as TNode).pos
+      for (const n of subtree(c)) {
+        n.pos.sub(pivot).applyQuaternion(part).add(pivot)
+        n.dir.applyQuaternion(part).normalize()
+      }
+    }
+    this.wire(node, true)
+  }
+  wire (node: TNode, on: boolean) {
+    let n: TNode | undefined = node
+    for (let k = 0; n && k < 40; k++) { n.wired = on; n = n.children[0] }
+  }
+
   cutAt (node: TNode, t: number): { piece: TNode, undo: () => boolean } | null {
     const p = node.parent
     if (!p) { return null }

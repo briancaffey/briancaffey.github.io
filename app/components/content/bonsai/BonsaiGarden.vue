@@ -2,7 +2,7 @@
   <div
     ref="frame"
     class="bonsai"
-    :class="{ 'bonsai--full': full, 'bonsai--compact': compact, 'bonsai--keys': s?.settings.keys }"
+    :class="{ 'bonsai--full': full, 'bonsai--compact': compact, 'bonsai--narrow': narrow, 'bonsai--walk': s?.walk, 'bonsai--asking': asking, 'bonsai--keys': s?.settings.keys }"
     :lang="lang === 'zh' ? 'zh-Hans' : lang"
     data-testid="bonsai"
     @pointerenter="inside = true"
@@ -26,12 +26,12 @@
 
       <div class="bonsai__left">
         <div class="panel meters">
-          <template v-if="focus">
+          <div v-if="focus" class="meters__grid">
             <div v-for="m in meters" :key="m.label" class="meter" :title="m.title">
               <span class="meter__label">{{ m.label }}</span>
               <span class="meter__bar"><span class="meter__fill" :style="{ width: m.value * 100 + '%', background: m.color }" /></span>
             </div>
-          </template>
+          </div>
           <div class="bonsai__day">
             <span>{{ fill(L.ui.day, { n: s.day + 1 }) }}</span>
             <button
@@ -45,16 +45,21 @@
           </div>
         </div>
 
-        <!-- What has happened, newest last; and what the tree in focus needs. -->
-        <div class="panel feed" data-testid="bonsai-feed">
-          <p v-if="hintText" class="feed__hint">{{ hintText }}</p>
-          <transition-group name="feed" tag="ul">
-            <li v-for="e in recent" :key="e.id">{{ eventText(e) }}</li>
-          </transition-group>
-          <p v-if="!recent.length && !hintText" class="feed__none">{{ L.ui.noEvents }}</p>
+        <!-- What has happened, newest last; and what the tree in focus needs. Folds to one line. -->
+        <div class="panel feed" :class="{ 'feed--shut': !feedOpen }" data-testid="bonsai-feed">
+          <button class="feed__head" :aria-expanded="feedOpen" data-testid="bonsai-feed-toggle" @click="feedOpen = !feedOpen">
+            <span>{{ L.ui.feedTitle }}</span><i v-if="hintText && !feedOpen" class="feed__dot" /><b>{{ feedOpen ? '▾' : '▸' }}</b>
+          </button>
+          <template v-if="feedOpen">
+            <p v-if="hintText" class="feed__hint">{{ hintText }}</p>
+            <transition-group name="feed" tag="ul">
+              <li v-for="e in recent" :key="e.id">{{ eventText(e) }}</li>
+            </transition-group>
+            <p v-if="!recent.length && !hintText" class="feed__none">{{ L.ui.noEvents }}</p>
+          </template>
         </div>
 
-        <p v-if="hoverText" class="panel bonsai__context">{{ hoverText }}</p>
+        <p v-if="contextText" class="panel bonsai__context">{{ contextText }}</p>
       </div>
 
       <div class="bonsai__corner">
@@ -69,6 +74,7 @@
         </div>
         <button class="icon" :class="{ 'icon--on': s.music }" :aria-pressed="s.music" :title="L.ui.music" @click="game?.setMusic(!s.music)">♪</button>
         <button class="icon" :title="L.ui.photo" data-testid="bonsai-photo" @click="photo">📷</button>
+        <button class="icon" :class="{ 'icon--on': asking }" :title="L.ui.ask + ' — ' + L.ui.askTip" data-testid="bonsai-ask" @click="askMode">?</button>
         <button class="icon icon--wide" :title="full ? L.ui.close : L.ui.fullscreen" data-testid="bonsai-fullscreen" @click="toggleFull">
           <span>{{ full ? '✕' : '⤢' }}</span><i>{{ full ? L.ui.close : L.ui.fullscreen }}</i>
         </button>
@@ -325,59 +331,79 @@
         </section>
       </transition>
 
+      <!-- One chip a tree: the number is its key. -->
+      <nav class="strip">
+        <button
+          v-for="(t, i) in ordered"
+          :key="t.id"
+          class="strip__b"
+          :class="{ 'strip__b--on': t.id === s.focus, 'strip__b--shelf': t.where === 'shelf' }"
+          :title="L.species[t.species].name"
+          @click="game?.setFocus(t.id, true)"
+        ><b>{{ i + 1 }}</b>{{ allSpecies[t.species].kanji.slice(0, 1) }}</button>
+      </nav>
+
+      <!-- One bar, flush with the bottom edge. In a narrow frame the views and
+           the tools leave it and stand up the two sides instead. -->
       <div class="bonsai__bar">
-        <div class="bar__left">
-          <!-- One chip a tree: the number is its key. -->
-          <nav class="strip">
-            <button
-              v-for="(t, i) in ordered"
-              :key="t.id"
-              class="strip__b"
-              :class="{ 'strip__b--on': t.id === s.focus, 'strip__b--shelf': t.where === 'shelf' }"
-              :title="L.species[t.species].name"
-              @click="game?.setFocus(t.id, true)"
-            ><b>{{ i + 1 }}</b>{{ allSpecies[t.species].kanji.slice(0, 1) }}</button>
-          </nav>
-          <nav class="dock panel">
-            <button class="dock__b" @click="lookAt('table')"><span>▭</span>{{ L.ui.table }}<kbd>A</kbd></button>
-            <button class="dock__b" data-testid="bonsai-shelf" @click="lookAt('shelf')"><span>☰</span>{{ L.ui.shelf }}<kbd>S</kbd></button>
-            <button class="dock__b" @click="lookAt('garden')"><span>🎋</span>{{ L.ui.garden }}<kbd>D</kbd></button>
-          </nav>
-        </div>
+        <nav class="dock views" :aria-label="L.ui.table">
+          <button class="dock__b" :title="L.ui.table" @click="lookAt('table')"><span>▭</span>{{ L.ui.table }}<kbd>A</kbd></button>
+          <button class="dock__b" :title="L.ui.shelf" data-testid="bonsai-shelf" @click="lookAt('shelf')"><span>☰</span>{{ L.ui.shelf }}<kbd>S</kbd></button>
+          <button class="dock__b" :title="L.ui.garden" @click="lookAt('garden')"><span>🎋</span>{{ L.ui.garden }}<kbd>D</kbd></button>
+          <button class="dock__b" :class="{ 'dock__b--on': s.walk }" :title="L.ui.walkTip" data-testid="bonsai-walk" @click="game?.setWalk(!s.walk)"><span>🚶</span>{{ L.ui.walk }}<kbd>V</kbd></button>
+        </nav>
 
-        <div class="bar__mid">
-          <nav class="dock panel tools">
-            <button
-              v-for="(id, i) in toolOrder"
-              :key="id"
-              class="dock__b"
-              :class="{ 'dock__b--on': s.settings.tool === id }"
-              :title="L.tools[id].use"
-              :data-testid="'bonsai-tool-' + id"
-              @click="game?.setTool(id)"
-            >
-              <!-- eslint-disable-next-line vue/no-v-html -- fixed drawings defined in this file -->
-              <span class="glyph" v-html="toolGlyph[id]" />{{ L.tools[id].name }}<kbd>{{ toolKeys[i] }}</kbd>
-            </button>
-            <span class="dock__sep" />
-            <button class="dock__b" :class="{ 'dock__b--on': branchView }" :title="L.ui.branchView" data-testid="bonsai-branch-toggle" @click="branchView = !branchView"><span>𐂷</span>{{ L.ui.branchView }}<kbd>B</kbd></button>
-          </nav>
-          <nav class="dock panel">
-            <button class="dock__b" :disabled="!focus" data-testid="bonsai-water" @click="game?.water()"><span>💧</span>{{ L.ui.doWater }}</button>
-            <button class="dock__b" :disabled="!focus" @click="game?.feed()"><span>🌰</span>{{ L.ui.feed }}</button>
-            <button class="dock__b" :disabled="!s.clippings" data-testid="bonsai-sweep" @click="game?.sweep()"><span>🧺</span>{{ L.ui.sweep }}<b v-if="s.clippings">{{ s.clippings }}</b></button>
-            <button class="dock__b" :disabled="!s.canUndo" data-testid="bonsai-undo" @click="game?.undo()"><span>↶</span>{{ L.ui.undo }}<kbd>Z</kbd></button>
-          </nav>
-        </div>
+        <nav class="dock tools" :aria-label="L.ui.tools">
+          <button
+            v-for="(id, i) in toolOrder"
+            :key="id"
+            class="dock__b"
+            :class="{ 'dock__b--on': s.settings.tool === id }"
+            :title="L.tools[id].use"
+            :data-testid="'bonsai-tool-' + id"
+            @click="game?.setTool(id)"
+          >
+            <!-- eslint-disable-next-line vue/no-v-html -- fixed drawings defined in this file -->
+            <span class="glyph" v-html="toolGlyph[id]" />{{ L.tools[id].name }}<kbd>{{ toolKeys[i] }}</kbd>
+          </button>
+          <button class="dock__b" :class="{ 'dock__b--on': branchView }" :title="L.ui.branchView" data-testid="bonsai-branch-toggle" @click="branchView = !branchView"><span>𐂷</span>{{ L.ui.branchView }}<kbd>B</kbd></button>
+        </nav>
 
-        <nav class="dock panel">
-          <button class="dock__b" :class="{ 'dock__b--on': menu === 'trees' }" data-testid="bonsai-tree" @click="toggle('trees')"><span>🌱</span>{{ L.ui.trees }}</button>
-          <button class="dock__b" :class="{ 'dock__b--on': menu === 'care' }" data-testid="bonsai-care" @click="toggle('care')"><span>☀</span>{{ L.ui.care }}</button>
-          <button class="dock__b" :class="{ 'dock__b--on': menu === 'stats' }" data-testid="bonsai-stats-tab" @click="toggle('stats')"><span>▤</span>{{ L.ui.stats }}</button>
-          <button class="dock__b" :class="{ 'dock__b--on': menu === 'photos' }" data-testid="bonsai-photos-tab" @click="toggle('photos')"><span>🖼</span>{{ L.ui.photos }}</button>
-          <button class="dock__b" :class="{ 'dock__b--on': menu === 'guide' }" @click="toggle('guide')"><span>?</span>{{ L.ui.guide }}</button>
+        <nav class="dock acts">
+          <button class="dock__b" :disabled="!focus" :title="L.ui.doWater" data-testid="bonsai-water" @click="game?.water()"><span>💧</span>{{ L.ui.doWater }}</button>
+          <button class="dock__b" :disabled="!focus" :title="L.ui.feed" @click="game?.feed()"><span>🌰</span>{{ L.ui.feed }}</button>
+          <button class="dock__b" :disabled="!s.clippings" :title="L.ui.sweep" data-testid="bonsai-sweep" @click="game?.sweep()"><span>🧺</span>{{ L.ui.sweep }}<b v-if="s.clippings">{{ s.clippings }}</b></button>
+          <button class="dock__b" :disabled="!s.canUndo" :title="L.ui.undo" data-testid="bonsai-undo" @click="game?.undo()"><span>↶</span>{{ L.ui.undo }}<kbd>Z</kbd></button>
+        </nav>
+
+        <nav class="dock tabs">
+          <button class="dock__b" :class="{ 'dock__b--on': menu === 'trees' }" :title="L.ui.trees" data-testid="bonsai-tree" @click="toggle('trees')"><span>🌱</span>{{ L.ui.trees }}</button>
+          <button class="dock__b" :class="{ 'dock__b--on': menu === 'care' }" :title="L.ui.care" data-testid="bonsai-care" @click="toggle('care')"><span>☀</span>{{ L.ui.care }}</button>
+          <button class="dock__b" :class="{ 'dock__b--on': menu === 'stats' }" :title="L.ui.stats" data-testid="bonsai-stats-tab" @click="toggle('stats')"><span>▤</span>{{ L.ui.stats }}</button>
+          <button class="dock__b" :class="{ 'dock__b--on': menu === 'photos' }" :title="L.ui.photos" data-testid="bonsai-photos-tab" @click="toggle('photos')"><span>🖼</span>{{ L.ui.photos }}</button>
+          <button class="dock__b" :class="{ 'dock__b--on': menu === 'guide' }" :title="L.ui.guide" data-testid="bonsai-guide-tab" @click="toggle('guide')"><span>📖</span>{{ L.ui.guide }}</button>
         </nav>
       </div>
+
+      <!-- On foot: how to move, and a pad for fingers. -->
+      <template v-if="s.walk">
+        <p class="panel walk__help">{{ narrow ? L.ui.walkTouch : L.ui.walkHelp }}</p>
+        <div class="walk__pad" data-testid="bonsai-pad">
+          <button v-for="d in pad" :key="d.k" :class="'pad pad--' + d.k" :aria-label="d.k" @pointerdown.prevent="press(d.k, true)" @pointerup="press(d.k, false)" @pointerleave="press(d.k, false)" @pointercancel="press(d.k, false)">{{ d.glyph }}</button>
+        </div>
+      </template>
+
+      <!-- What the thing the player asked about is. -->
+      <transition name="fade">
+        <div v-if="thing" class="about" data-testid="bonsai-about" @click.self="game?.closeAbout()">
+          <article class="panel about__card">
+            <button class="x about__x" :title="L.ui.close" @click="game?.closeAbout()">✕</button>
+            <span v-if="thing.native" class="about__native">{{ thing.native }}</span>
+            <h3>{{ thing.name }}</h3>
+            <p>{{ thing.text }}</p>
+          </article>
+        </div>
+      </transition>
     </template>
   </div>
 </template>
@@ -388,6 +414,7 @@ import { STRINGS, LANGS, fill, type Lang } from '~/lib/bonsai/i18n'
 import type { BonsaiGame, GameState, TreeInfo, Event as FeedEvent } from '~/lib/bonsai/game'
 import type { Outlook } from '~/lib/bonsai/care'
 import type { ToolId, TableWood } from '~/lib/bonsai/store'
+import { THINGS, type Thing } from '~/lib/bonsai/things'
 
 type Menu = '' | 'trees' | 'care' | 'stats' | 'photos' | 'guide'
 interface Shot { id: number, day: number, url: string, blob: Blob }
@@ -399,6 +426,9 @@ const ready = ref(false)
 const failed = ref(false)
 const full = ref(false)
 const compact = ref(false)
+const narrow = ref(false)
+const feedOpen = ref(true)
+const asking = ref(false)
 const inside = ref(false)
 const menu = ref<Menu>('')
 const lang = ref<Lang>('en')
@@ -432,8 +462,9 @@ const langs = LANGS
 const maxTrees = 9
 const speeds = [0, 1, 5, 20, 60]
 const woods: TableWood[] = ['walnut', 'keyaki', 'cedar', 'ebony']
-const toolOrder: ToolId[] = ['shears', 'cutter', 'saw', 'tweezers', 'wire']
-const toolKeys = ['Q', 'W', 'E', 'R', 'T']
+const toolOrder: ToolId[] = ['shears', 'cutter', 'saw', 'tweezers', 'wire', 'knife']
+const toolKeys = ['Q', 'W', 'E', 'R', 'T', 'Y']
+const pad = [{ k: 'up', glyph: '▲' }, { k: 'left', glyph: '◀' }, { k: 'down', glyph: '▼' }, { k: 'right', glyph: '▶' }] as const
 // Small line drawings of each tool, so the bar reads at a glance.
 const svg = (d: string) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 const toolGlyph: Record<ToolId, string> = {
@@ -441,7 +472,8 @@ const toolGlyph: Record<ToolId, string> = {
   cutter: svg('<path d="M9 3c-1 3 0 5 3 6c3-1 4-3 3-6M12 9l-4 12M12 9l4 12"/>'),
   saw: svg('<path d="M4 15l12-11l2 2l-11 12z"/><path d="M5 16l-2 5l5-2M9 7l1.5 1.5M11.5 5l1.5 1.5"/>'),
   tweezers: svg('<path d="M12 3l-3 14l3 4l3-4z"/><path d="M12 3v10"/>'),
-  wire: svg('<path d="M5 19c0-6 3-7 5-7s2-3 0-3s-2 3 1 3s6-2 8-7"/>')
+  wire: svg('<path d="M5 19c0-6 3-7 5-7s2-3 0-3s-2 3 1 3s6-2 8-7"/>'),
+  knife: svg('<path d="M5 20l5-5M10 15l9-11c1 4-1 9-6 13z"/><path d="M4 21l2-2"/>')
 }
 
 const L = computed(() => STRINGS[lang.value])
@@ -489,6 +521,9 @@ const hoverText = computed(() => {
   const t = L.value.hover
   if (h.kind === 'cut') {
     if (h.look) { return t.look }
+    const tool = s.value?.settings.tool
+    if (tool === 'wire') { return t.bend }
+    if (tool === 'knife') { return h.ok ? fill(t.jin, { pct: Math.round(h.share * 100) }) : t.cutNo }
     if (h.saw > 0) { return fill(t.saw, { pct: Math.round(h.saw * 100) }) }
     if (!h.ok) { return t.cutNo }
     return h.share >= 0.01 ? fill(t.cut, { pct: Math.round(h.share * 100) }) : ''
@@ -496,6 +531,35 @@ const hoverText = computed(() => {
   if (h.kind === 'tool') { return fill(t.tool, { tool: L.value.tools[h.tool].name }) }
   return t[h.kind]
 })
+
+/** The line under the feed: what a click will do, or how to ask. */
+const contextText = computed(() => asking.value ? L.value.ui.askOn : hoverText.value)
+
+/** The entry for whatever was asked about. A tree answers with its species. */
+const thing = computed<Thing | null>(() => {
+  const key = s.value?.about
+  if (!key) { return null }
+  if (key.startsWith('species:')) {
+    const id = key.slice(8) as SpeciesId
+    const sp = L.value.species[id]
+    return sp ? { name: sp.name, native: allSpecies[id].kanji, text: sp.blurb } : null
+  }
+  return THINGS[lang.value][key] ?? THINGS.en[key] ?? { name: key, text: '' }
+})
+
+function askMode () {
+  if (!game) { return }
+  asking.value = !asking.value
+  game.askNext = asking.value
+}
+
+// Walking: the keys and the pad both hold a direction down.
+const held = { up: false, down: false, left: false, right: false }
+function press (k: keyof typeof held, on: boolean) {
+  held[k] = on
+  game?.setMove((held.up ? 1 : 0) - (held.down ? 1 : 0), (held.right ? 1 : 0) - (held.left ? 1 : 0))
+}
+const walkKey: Record<string, keyof typeof held> = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' }
 
 const rows = computed(() => ordered.value.filter(t => scope.value === 'all' || t.where === 'table').map(t => ({ t, o: outlooks.value[t.id] })))
 const troubled = computed(() => rows.value.filter(r => r.o && r.o.seasons.some(v => v !== 'ok')).length)
@@ -589,6 +653,7 @@ function giveAway (id: number) {
 }
 
 function lookAt (v: 'table' | 'shelf' | 'garden') {
+  if (s.value?.walk) { game?.setWalk(false) }
   if (v === 'table') { game?.frameAll(true) } else if (v === 'shelf') { game?.viewShelf() } else { game?.viewGarden() }
 }
 
@@ -822,8 +887,18 @@ async function toggleFull () {
   nextTick(() => game?.resize())
 }
 
+function onKeyUp (e: KeyboardEvent) {
+  const dir = walkKey[e.key.toLowerCase()]
+  if (dir && held[dir]) { press(dir, false) }
+}
+
 function onKey (e: KeyboardEvent) {
-  if (e.key === 'Escape' && full.value && !nativeFull) { toggleFull(); return }
+  if (e.key === 'Escape') {
+    if (s.value?.about) { game?.closeAbout(); return }
+    if (asking.value) { askMode(); return }
+    if (s.value?.walk) { game?.setWalk(false); return }
+    if (full.value && !nativeFull) { toggleFull(); return }
+  }
   // Keys belong to the room only while the pointer is in it or it fills the screen.
   if (!game || !s.value || (!inside.value && !full.value)) { return }
   const el = e.target as HTMLElement | null
@@ -834,6 +909,8 @@ function onKey (e: KeyboardEvent) {
   }
   const k = e.key.toLowerCase()
   const f = s.value.focus
+  if (k === 'v') { game.setWalk(!s.value.walk); e.preventDefault(); return }
+  if (s.value.walk && walkKey[k]) { press(walkKey[k], true); e.preventDefault(); return }
   const tool = toolKeys.indexOf(k.toUpperCase())
   let used = true
   if (k >= '1' && k <= '9') { game.focusNumber(+k) } else if (tool >= 0) { game.setTool(toolOrder[tool] as ToolId) } else if (k === 'a') { lookAt('table') } else if (k === 's') { lookAt('shelf') } else if (k === 'd') { lookAt('garden') } else if (k === 'b') { branchView.value = !branchView.value } else if (k === 'x') { if (focus.value) { game.setGlass(f, !focus.value.glass) } } else if (k === ' ') { game.setSpeed(s.value.speed ? 0 : 1) } else if (k === 'z') { game.undo() } else if (k === 'p') { void photo() } else if (k === 'f') { void toggleFull() } else if (k === '[') { game.shiftOnTable(f, -1) } else if (k === ']') { game.shiftOnTable(f, 1) } else if (k === ',') { game.rotate(f, -0.25) } else if (k === '.') { game.rotate(f, 0.25) } else if (k === 'arrowleft') { game.nudge(-0.25, 0) } else if (k === 'arrowright') { game.nudge(0.25, 0) } else if (k === 'arrowup') { game.nudge(0, -0.25) } else if (k === 'arrowdown') { game.nudge(0, 0.25) } else { used = false }
@@ -869,6 +946,10 @@ async function start () {
 watch(branchView, (on) => { if (on) { zoom.value = -1; note(); nextTick(drawBranches) } })
 watch(() => s.value?.focus, () => { zoom.value = -1; litFor = -2 })
 watch(lang, note)
+// The book on the table opens the guide.
+watch(() => s.value?.guide, (n, old) => { if (n !== undefined && old !== undefined && n > old) { menu.value = 'guide' } })
+watch(() => s.value?.about, (k) => { if (k) { asking.value = false } })
+watch(() => s.value?.walk, (on) => { if (!on) { held.up = held.down = held.left = held.right = false } else { menu.value = ''; branchView.value = false } })
 
 onMounted(() => {
   const el = frame.value
@@ -878,7 +959,11 @@ onMounted(() => {
   const page = document.documentElement.lang || ''
   lang.value = saved === 'ja' || saved === 'zh' || saved === 'en' ? saved : page.startsWith('ja') ? 'ja' : page.startsWith('zh') ? 'zh' : 'en'
   ro = new ResizeObserver(() => {
-    compact.value = el.clientWidth < 980
+    compact.value = el.clientWidth < 1240
+    const was = narrow.value
+    narrow.value = el.clientWidth < 760
+    // A small frame starts with the feed folded away.
+    if (narrow.value && !was) { feedOpen.value = false }
     game?.resize()
   })
   ro.observe(el)
@@ -892,6 +977,9 @@ onMounted(() => {
   io.observe(el)
   document.addEventListener('fullscreenchange', onFullChange)
   document.addEventListener('keydown', onKey)
+  document.addEventListener('keyup', onKeyUp)
+  // A click in ask mode is used up by the room, whether or not it found anything.
+  stage.value?.addEventListener('pointerup', () => { if (asking.value) { window.setTimeout(() => { asking.value = !!game?.askNext }, 0) } })
 })
 
 onBeforeUnmount(() => {
@@ -899,6 +987,7 @@ onBeforeUnmount(() => {
   window.clearInterval(branchTimer)
   document.removeEventListener('fullscreenchange', onFullChange)
   document.removeEventListener('keydown', onKey)
+  document.removeEventListener('keyup', onKeyUp)
   document.documentElement.classList.remove('bonsai-lock')
   for (const p of photos.value) { URL.revokeObjectURL(p.url) }
   game?.dispose()
@@ -998,24 +1087,30 @@ kbd {
 .bonsai__names strong { font-size: 1.15rem; font-weight: 600; letter-spacing: 0.02em; }
 .bonsai__names em { font-size: 0.82rem; opacity: 0.8; }
 
-.bonsai__left { position: absolute; top: 72px; left: 16px; z-index: 2; width: 214px; display: grid; gap: 8px; pointer-events: none; }
+.bonsai__left { position: absolute; top: 64px; left: 12px; z-index: 2; width: 196px; display: grid; gap: 6px; pointer-events: none; }
 .bonsai__left > * { pointer-events: auto; }
-.meters { padding: 8px 10px; display: grid; gap: 5px; }
-.meter { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 6px; }
-.meter__label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; white-space: nowrap; }
-.meter__bar, .mini { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; display: block; }
-.meter__fill, .mini i { display: block; height: 100%; border-radius: 3px; transition: width 0.4s ease; }
-.bonsai__day { margin-top: 3px; font-size: 0.74rem; opacity: 0.9; display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
+.meters { padding: 6px 8px; display: grid; gap: 4px; }
+.meters__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+.meter { display: grid; gap: 2px; min-width: 0; }
+.meter__label { font-size: 9px; line-height: 1; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meter__bar, .mini { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; display: block; }
+.meter__fill, .mini i { display: block; height: 100%; border-radius: 2px; transition: width 0.4s ease; }
+.bonsai__day { font-size: 0.7rem; opacity: 0.9; display: flex; flex-wrap: wrap; gap: 0 5px; align-items: center; line-height: 1.3; }
 .season { opacity: 0.45; padding: 0 1px; }
 .season:hover { opacity: 0.9; }
 .season--on { opacity: 1; color: #ffd9a0; }
 
-.feed { padding: 8px 10px; font-size: 0.78rem; display: grid; gap: 5px; pointer-events: none !important; }
-.feed ul { list-style: none; padding: 0; display: grid; gap: 4px; }
-.feed li { opacity: 0.5; padding-left: 9px; border-left: 2px solid var(--line); font-size: 0.78rem; line-height: 1.3; }
+.feed { padding: 5px 8px 7px; font-size: 0.76rem; display: grid; gap: 5px; }
+.feed--shut { padding-bottom: 5px; width: max-content; max-width: 100%; }
+.feed__head { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.7; text-align: left; }
+.feed__head:hover { opacity: 1; }
+.feed__head b { margin-left: auto; font-size: 0.7rem; font-weight: 400; }
+.feed__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--seal); }
+.feed ul { list-style: none; padding: 0; display: grid; gap: 4px; pointer-events: none; }
+.feed li { opacity: 0.5; padding-left: 8px; border-left: 2px solid var(--line); font-size: 0.76rem; line-height: 1.3; }
 .feed li:nth-last-child(2) { opacity: 0.72; }
 .feed li:last-child { opacity: 1; border-left-color: #ffd9a0; }
-.feed__hint { padding: 5px 8px; border-radius: 5px; background: rgba(200, 64, 42, 0.32); font-family: var(--serif); font-size: 0.82rem; }
+.feed__hint { padding: 4px 7px; border-radius: 5px; background: rgba(200, 64, 42, 0.32); font-family: var(--serif); font-size: 0.8rem; }
 .feed__none { opacity: 0.5; }
 .feed-enter-active { transition: all 0.3s ease; }
 .feed-enter-from { opacity: 0 !important; transform: translateY(6px); }
@@ -1036,37 +1131,43 @@ kbd {
 .icon:hover, .dock__b:hover:not(:disabled), .langs button:hover, .tree__acts button:hover:not(:disabled), .strip__b:hover, .album button:hover { background: rgba(243, 234, 216, 0.14); }
 .icon--on { background: var(--seal); border-color: transparent; }
 
+/* The bar is one strip, flush with the bottom edge of the frame. */
 .bonsai__bar {
-  position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 2;
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
-  pointer-events: none;
+  --bar: 50px;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+  height: var(--bar);
+  display: flex; align-items: stretch; justify-content: space-between; gap: 0;
+  padding: 0 6px;
+  background: rgba(18, 15, 11, 0.82);
+  border-top: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
-.bar__left, .bar__mid { display: grid; gap: 6px; justify-items: start; }
-.bar__mid { justify-items: center; }
-.dock { display: flex; align-items: stretch; gap: 2px; padding: 4px; pointer-events: auto; }
+.dock { display: flex; align-items: stretch; gap: 1px; padding: 3px 4px; }
+.bonsai__bar > .dock + .dock { border-left: 1px solid var(--line); }
+.bonsai__bar > .tools { margin-left: auto; }
+.bonsai__bar > .acts { margin-right: auto; }
 .dock__b {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
   position: relative;
-  min-width: 52px; padding: 5px 8px;
-  border-radius: 6px; font-size: 0.7rem; letter-spacing: 0.02em; white-space: nowrap;
+  min-width: 48px; padding: 2px 7px;
+  border-radius: 5px; font-size: 0.66rem; letter-spacing: 0.02em; white-space: nowrap;
 }
-.dock__b span { font-size: 1.1rem; line-height: 1.2; display: grid; place-items: center; height: 1.35rem; }
+.dock__b span { font-size: 1.05rem; line-height: 1.2; display: grid; place-items: center; height: 1.4rem; }
 .dock__b b {
-  position: absolute; top: 2px; left: 4px;
-  min-width: 1.1rem; padding: 0 3px; border-radius: 9px;
-  background: var(--seal); font-size: 0.66rem; font-weight: 600;
+  position: absolute; top: 1px; left: 3px;
+  min-width: 1.05rem; padding: 0 3px; border-radius: 9px;
+  background: var(--seal); font-size: 0.62rem; font-weight: 600;
 }
 .dock__b:disabled { opacity: 0.4; cursor: default; }
 .dock__b--on { background: rgba(243, 234, 216, 0.18); box-shadow: inset 0 -2px 0 #ffd9a0; }
-.dock__sep { width: 1px; margin: 6px 3px; background: var(--line); }
-.strip { display: flex; gap: 4px; pointer-events: auto; }
+.strip { position: absolute; left: 10px; bottom: 58px; z-index: 2; display: flex; gap: 3px; }
 .strip__b {
   position: relative; display: grid; place-items: center;
-  width: 1.9rem; height: 1.9rem; border-radius: 5px;
+  width: 1.7rem; height: 1.7rem; border-radius: 5px;
   background: var(--ink); border: 1px solid var(--line);
-  font-family: var(--serif); font-size: 0.9rem;
+  font-family: var(--serif); font-size: 0.82rem;
 }
-.strip__b b { position: absolute; top: -1px; left: 2px; font: 600 0.56rem/1.4 ui-monospace, Menlo, monospace; opacity: 0.6; }
+.strip__b b { position: absolute; top: -1px; left: 2px; font: 600 0.54rem/1.4 ui-monospace, Menlo, monospace; opacity: 0.6; }
 .strip__b--shelf { opacity: 0.6; }
 .strip__b--on { opacity: 1; background: var(--seal); border-color: transparent; }
 
@@ -1081,13 +1182,13 @@ kbd {
 .branch h4 > span + .x { margin-left: auto; }
 
 .bonsai__pop {
-  position: absolute; right: 12px; bottom: 78px;
-  width: min(400px, calc(100% - 24px)); max-height: calc(100% - 150px);
+  position: absolute; right: 10px; bottom: 60px; z-index: 4;
+  width: min(400px, calc(100% - 20px)); max-height: calc(100% - 124px);
   padding: 14px; overflow: auto;
   display: grid; gap: 10px; align-content: start;
   user-select: text; -webkit-user-select: text;
 }
-.bonsai__pop--wide { width: min(480px, calc(100% - 24px)); }
+.bonsai__pop--wide { width: min(480px, calc(100% - 20px)); }
 .bonsai__pop h3 { font-family: var(--serif); font-size: 1rem; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
 .bonsai__pop h3 small { margin-left: auto; font-size: 0.75rem; opacity: 0.6; }
 .bonsai__pop h3:not(:first-child) { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -1184,38 +1285,96 @@ kbd {
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
-/* In the article column the frame is small: keep the trees clear. */
+/* Walking about: only the views stay; a line of help and a pad for fingers. */
+.bonsai--walk .bonsai__title, .bonsai--walk .meters, .bonsai--walk .feed, .bonsai--walk .strip,
+.bonsai--walk .tools, .bonsai--walk .acts, .bonsai--walk .branch { display: none; }
+.walk__help { position: absolute; top: 14px; left: 12px; max-width: calc(100% - 320px); padding: 6px 10px; font-size: 0.76rem; pointer-events: none; }
+.walk__pad { position: absolute; right: 12px; bottom: 62px; z-index: 3; display: none; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 4px; touch-action: none; }
+.pad { background: var(--ink); border: 1px solid var(--line); border-radius: 8px; font-size: 1rem; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); touch-action: none; }
+.pad:active { background: rgba(243, 234, 216, 0.25); }
+.pad--up { grid-column: 2; grid-row: 1; }
+.pad--left { grid-column: 1; grid-row: 2; }
+.pad--down { grid-column: 2; grid-row: 2; }
+.pad--right { grid-column: 3; grid-row: 2; }
+.bonsai--narrow .walk__pad { display: grid; }
+@media (hover: none), (pointer: coarse) { .walk__pad { display: grid; } }
+
+/* What is this? A card of paper over the room. */
+.bonsai--asking .bonsai__stage :deep(canvas) { cursor: help !important; }
+.about { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 16px; background: rgba(8, 6, 4, 0.45); }
+.about__card {
+  position: relative; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px;
+  width: min(400px, 100%); max-height: 100%; overflow: auto; padding: 20px 20px 18px 22px;
+  background: #f1e7d3; color: #2b231a; border: 0; border-radius: 4px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(43, 35, 26, 0.12), inset 0 0 60px rgba(160, 120, 60, 0.12);
+  font-family: var(--serif); user-select: text; -webkit-user-select: text;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.about__card h3 { grid-column: 1; align-self: end; font-size: 1.2rem; font-weight: 600; letter-spacing: 0.01em; padding-right: 8px; }
+.about__card p { grid-column: 1; font-size: 0.92rem; line-height: 1.55; }
+.about__native {
+  grid-column: 2; grid-row: 1 / span 2; writing-mode: vertical-rl; align-self: start;
+  padding: 8px 5px; background: var(--seal); color: #f6eedd; border-radius: 3px;
+  font-size: 1.25rem; letter-spacing: 0.12em; line-height: 1.2; white-space: nowrap;
+}
+.about__x { position: absolute; top: 4px; left: 6px; font-size: 0.8rem; opacity: 0.45; }
+.about__x:hover { opacity: 1; }
+
+/* Below about 1240 px the bar keeps its drawings and drops its words. */
 .bonsai--compact { font-size: 12px; }
-.bonsai--compact .bonsai__left { top: 62px; width: 176px; gap: 5px; }
-.bonsai--compact .meters { padding: 6px 8px; }
-.bonsai--compact .feed li:not(:last-child) { display: none; }
-.bonsai--compact .dock__b { min-width: 0; padding: 4px 6px; font-size: 0; gap: 0; }
+.bonsai--compact .bonsai__bar { --bar: 42px; }
+.bonsai--compact .dock__b { min-width: 34px; padding: 2px 5px; font-size: 0; }
 .bonsai--compact .dock__b span { font-size: 1.1rem; }
-.bonsai--compact .dock__b b { font-size: 0.64rem; }
+.bonsai--compact .dock__b b { font-size: 0.62rem; }
 .bonsai--compact kbd { display: none !important; }
-.bonsai--compact .bonsai__names em, .bonsai--compact .icon i { display: none; }
-.bonsai--compact .bonsai__title { max-width: calc(100% - 290px); }
-.bonsai--compact .bonsai__pop { bottom: 62px; max-height: calc(100% - 118px); }
-.bonsai--compact .langs button { padding: 0 0.4rem; }
-.bonsai--compact .strip { display: none; }
-.bonsai--compact .bar__mid { grid-auto-flow: column; }
-.bonsai--compact .branch { width: 220px; }
+.bonsai--compact .icon i { display: none; }
+.bonsai--compact .bonsai__left { top: 58px; width: 172px; }
+.bonsai--compact .bonsai__title { max-width: calc(100% - 300px); }
+.bonsai--compact .bonsai__pop { bottom: 50px; max-height: calc(100% - 106px); }
+.bonsai--compact .strip { bottom: 49px; }
+.bonsai--compact .walk__pad { bottom: 52px; }
+.bonsai--compact .branch { width: 240px; }
 .bonsai--compact .branch--aside { display: none; }
+
+/* In a narrow frame (a phone, or a slim column) the views stand up the left
+   side and the tools up the right, above the guide; the bar keeps the rest. */
+.bonsai--narrow .bonsai__bar { padding: 0 2px; justify-content: space-between; }
+.bonsai--narrow .bonsai__bar > .acts { margin: 0; border-left: 0; }
+.bonsai--narrow .acts, .bonsai--narrow .tabs { flex: 1; justify-content: space-around; }
+.bonsai--narrow .views, .bonsai--narrow .tools {
+  position: absolute; bottom: calc(100% + 6px);
+  flex-direction: column; gap: 1px; padding: 3px; margin: 0;
+  background: var(--ink); border: 1px solid var(--line) !important; border-radius: 8px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.bonsai--narrow .views { left: 6px; }
+.bonsai--narrow .tools { right: 6px; }
+.bonsai--narrow .views .dock__b, .bonsai--narrow .tools .dock__b { width: 34px; height: 33px; min-width: 0; padding: 0; }
+.bonsai--narrow .strip { display: none; }
+.bonsai--narrow .bonsai__names em { display: none; }
+.bonsai--narrow .bonsai__title { top: 50px; left: 8px; max-width: calc(100% - 16px); gap: 7px; }
+.bonsai--narrow .bonsai__kanji { min-width: 1.9rem; height: 1.9rem; font-size: 1rem; }
+.bonsai--narrow .bonsai__names strong { font-size: 0.95rem; }
+.bonsai--narrow .bonsai__corner { top: 8px; right: 8px; gap: 4px; }
+.bonsai--narrow .bonsai__left { top: 88px; left: 8px; width: 132px; gap: 4px; }
+.bonsai--narrow .meters { padding: 5px 6px; gap: 3px; }
+.bonsai--narrow .meters__grid { gap: 3px 6px; }
+.bonsai--narrow .meter__label { font-size: 8px; }
+.bonsai--narrow .meter__bar { height: 3px; }
+.bonsai--narrow .bonsai__day { font-size: 0.66rem; }
+.bonsai--narrow .feed, .bonsai--narrow .bonsai__context { font-size: 0.7rem; }
+.bonsai--narrow .feed li:not(:last-child) { display: none; }
+.bonsai--narrow .bonsai__context { width: max-content; max-width: min(260px, calc(100vw - 70px)); }
+.bonsai--narrow .bonsai__pop { left: 6px; right: 6px; width: auto; bottom: 48px; max-height: calc(100% - 100px); z-index: 5; }
+.bonsai--narrow .branch { top: 88px; right: 50px; width: min(230px, calc(100% - 100px)); }
+.bonsai--narrow .walk__help { top: 50px; left: 8px; max-width: calc(100% - 16px); }
+.bonsai--narrow .pick { grid-template-columns: repeat(3, 1fr); }
+.bonsai--narrow .candidate { grid-template-columns: 110px 1fr; }
+.bonsai--narrow .stat__grid, .bonsai--narrow .stat__year { grid-template-columns: 1fr 1fr; }
+.bonsai--narrow .keys { grid-template-columns: 1fr; }
 @media (max-width: 620px) {
   .bonsai { aspect-ratio: 3 / 4; }
-  .bonsai .bonsai__title { top: 56px; max-width: calc(100% - 32px); }
-  .bonsai .bonsai__names strong { font-size: 1rem; }
-  .bonsai .bonsai__left { top: 104px; width: 140px; }
-  .bonsai .meter { grid-template-columns: 46px 1fr; }
-  .bonsai .feed, .bonsai .bonsai__context { display: none; }
   .bonsai--full { aspect-ratio: auto; }
-  .bonsai .bonsai__bar { flex-wrap: wrap; justify-content: center; left: 6px; right: 6px; bottom: 8px; gap: 4px; }
-  .bonsai .bar__mid { grid-auto-flow: row; }
-  .bonsai .dock__b { padding: 5px 6px; }
-  .bonsai .bonsai__pop { right: 6px; bottom: 150px; max-height: calc(100% - 270px); }
-  .bonsai .pick { grid-template-columns: repeat(3, 1fr); }
-  .bonsai .candidate { grid-template-columns: 110px 1fr; }
-  .bonsai .stat__grid, .bonsai .stat__year { grid-template-columns: 1fr 1fr; }
 }
 </style>
 

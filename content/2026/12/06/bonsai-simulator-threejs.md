@@ -38,13 +38,18 @@ This is version 1. The first version had one tree, one pot shape and one pair of
 
 - **Keep a collection.** Up to nine trees: three on the table, six on the shelf. Click a tree on the shelf to carry it to the table. Trees that change places go around each other.
 - **Choose a tree by looking at it.** The Trees panel draws a real picture of each species and of the tree you are about to grow. Press **Another** to roll a new seed until you see one you like.
-- **Use the right tool.** Shears, a branch cutter, a saw, tweezers and wire lie in a roll at the front of the table. Click one, press its key, or use the bar.
+- **Use the right tool.** Shears, a branch cutter, a saw, tweezers, wire and a jin knife lie in a roll at the front of the table. Click one, press its key, or use the bar. The tool comes up to the eye and turns over once before it goes to work.
 - **See the structure.** The branch view is a diagram of the tree, not a picture of it. Click a branch to zoom in on it, then click exactly where to cut.
 - **Look around.** Left drag turns the view, right drag slides it, the wheel leans in. Click a tree, its pot, its soil or its stand and the camera turns to that tree; number keys do the same.
+- **Walk around.** Press **V**, or the walking figure, and the camera stands up. W A S D or the arrow keys walk, dragging turns the head, and the open screens lead out along the stepping stones. On a phone a pad appears for the thumb.
+- **Ask what anything is.** Right-click any object, or press **?** and then click it. A card says what it is called, how the name is written, and what it is for: the wind bell, the alcove, the akadama in the pot, each tool.
+- **Open the book.** The guide is a stab-bound book lying on the table by the watering can. Click it.
 - **Take photographs.** They go into a photo book, and one can hang on the wall.
 - **Switch language** between English, Japanese and Chinese.
 
 ![The Trees panel, with a picture of each species](/static/bonsai/picker.jpg)
+
+![Asking about the wind bell on the veranda](/static/bonsai/about.jpg)
 
 ## The rules, and where they live
 
@@ -82,15 +87,18 @@ The soil is not a texture. Bonsai are grown in *akadama*, a hard granular clay, 
 
 ### Every tool has a limit
 
-The four tools in the roll are modelled on a Japanese beginner's set: trimming shears, a concave branch cutter, tweezers with a spatula on the heel, and a wire cutter. A small pull saw is added.
+The first four tools in the roll are modelled on a Japanese beginner's set: trimming shears, a concave branch cutter, tweezers with a spatula on the heel, and a wire cutter. A small pull saw and a jin knife are added.
 
 ![The tool roll](/static/bonsai/tools.jpg)
+
+![A tool comes up to the eye and turns over before it goes to work](/static/bonsai/present.jpg)
 
 - **Shears** take shoots and twigs, up to about 7 mm. Press on a shoot and sweep across its neighbours to trim them in one pass.
 - **The branch cutter** takes branches up to about 2 cm. Its jaws meet in a curve, so a cut close to a fork takes the limb off flush and leaves a shallow hollow. A hollow wound closes level with the trunk; a flat one leaves a bump. That is the whole reason the tool exists.
 - **The saw** takes anything. You hold on the branch and stroke back and forth, and every stroke takes the blade a little deeper. A thick limb takes many strokes.
 - **Tweezers** pinch soft shoots, pull weeds and place stones.
-- **Wire** ties the tree into its pot.
+- **Wire** ties the tree into its pot, and bends a branch: see below.
+- **The jin knife** strips the bark from a branch and leaves it as deadwood.
 
 Point the shears at a branch that is too thick and the cut ring turns grey and the tool refuses. The limits are radii checked against the pipe model below, so "too thick" means the same thing to the tool as it does to the tree.
 
@@ -154,6 +162,28 @@ Press **X** and the pot turns to glass. The roots are grown for the pot they are
 
 Roots this shallow do not hold a tree against its own weight, so growers tie the trunk down with wire through the drainage holes. The simulator works out where each tree's weight sits. Trees whose weight hangs far out over the rim, the cascades, the slanting and the windswept, arrive wired in. If you cut the wires, or prune an upright tree until it is all on one side, it slowly leans, and a note tells you to wire it or to take weight off the heavy side.
 
+### Wire bends a branch
+
+The other use of wire is the one bonsai is known for. Copper or aluminium wire is coiled along a branch at about forty-five degrees, the branch is bent to where the design wants it, and the wire holds it there until the wood sets.
+
+With the wire in hand, press on a branch and drag. The branch follows the pointer, and a copper coil appears along it, its gauge chosen from the thickness of the limb, about a third of it, which is the grower's rule of thumb. Three things keep it honest:
+
+- A limb curves; it does not hinge. The turn is shared out over the first five joints of the run, so the bend is a curve and not a kink at the point you grabbed.
+- Wood only goes so far. One pull bends at most about sixty degrees, however far the pointer travels. A second pull bends it further.
+- Thick wood does not bend. Past about 2 cm the wire refuses, as the shears do.
+
+Click a wired branch without dragging and the wire comes off. The bend stays, because the bend is stored in the skeleton itself, as new positions for the nodes, and the wire is only a flag on them.
+
+![A wired branch: the copper coil follows the limb](/static/bonsai/wire.jpg)
+
+### A knife makes deadwood
+
+*Jin* (神) is a branch stripped of its bark and left to bleach: the look of a tree that has lost limbs to storms and kept going. *Shari* is the same thing on a trunk. On junipers and pines it is a large part of what makes a tree look old.
+
+The jin knife does this. Click a branch and everything from that point out dies: the leaves go, the bark goes, the wood turns silver, and nothing will ever bud from it again. The simulator already knew how to draw deadwood, because a conifer branch cut back past its last needles dies in the same way. The knife is the first way to ask for it deliberately. It refuses the trunk, and anything too thick to strip.
+
+![A jin: a branch stripped and bleached, above a wired one](/static/bonsai/jin.jpg)
+
 ### Weeds
 
 Seeds blow in. Now and then a weed comes up in a pot, and the tweezers pull it.
@@ -172,15 +202,21 @@ Seeds blow in. Now and then a weed comes up in a pot, and the tweezers pull it.
 
 ![The table and the shelf](/static/bonsai/shelf.jpg)
 
+![The guide is a book on the table, beside the copper can](/static/bonsai/book.jpg)
+
 The room is a *washitsu*: tatami, shoji, painted sliding doors, an alcove with a scroll and a vase whose branch follows the season, and the stepped shelf. The table can be walnut, zelkova, cedar or ebony.
 
 **Light.** The sun enters only where two screens are slid open. The shadow map covers the whole room, so walls and ceiling stop the sun everywhere else, and the light on the table has the shape of the opening. Between the sun and the room hangs an invisible sheet painted with bamboo stems and leaves; only its shadow is drawn. Reflections come from a small cube map photographed from the middle of the room.
 
-**The garden.** Outside is a bamboo grove of about sixty stems, drawn as two instanced meshes that one shader bends by the square of their height. There is moss, raked gravel, a stone lantern and a *shishi-odoshi*, the bamboo deer scarer that fills, tips and knocks on a stone every eleven seconds. Something is always in the air: petals in spring, leaves in autumn, snow in winter, and on a summer evening, fireflies.
+**The garden.** Outside is a dry garden: raked gravel running out to an earthen wall under a tiled coping, with islands of moss, river stones, a Kasuga lantern, a water basin and a *shishi-odoshi*, the bamboo deer scarer that fills, tips and knocks on a stone every eleven seconds. The rake lines are not a texture. The gravel's shader draws them from a list of the stones and islands, so the rings follow each one. Behind the wall stands a bamboo grove of about seventy-five stems, drawn as instanced meshes that one shader bends by the square of their height. The wall hides where they meet the ground, which is what such walls are for. Something is always in the air: petals in spring, leaves in autumn, snow in winter, and on a summer evening, fireflies.
+
+![The dry garden from inside: lantern, stones, moss and the wall](/static/bonsai/garden.jpg)
+
+![The house from the garden at dusk, on foot](/static/bonsai/house.jpg)
 
 ![Dusk in summer: the lantern takes over, and fireflies come out](/static/bonsai/dusk.jpg)
 
-**Sound.** Everything is synthesised with the Web Audio API: the snip, the rasp of the saw, the knock of the deer scarer. The music is generative: plucked strings using the Karplus-Strong algorithm and a breathy flute, wandering over the *miyako-bushi* scale.
+**Sound.** Everything is synthesised with the Web Audio API: the snip, the rasp of the saw, the knock of the deer scarer. Each effect is a short burst of noise ringing a few resonances chosen for the material, wood, steel or bamboo, and each starts and ends at silence so nothing clicks. The music is generative: plucked strings using the Karplus-Strong algorithm and a breathy flute, wandering over the *miyako-bushi* scale.
 
 ## Keeping it, and keeping it fast
 
@@ -188,12 +224,15 @@ The room is a *washitsu*: tatami, shoji, painted sliding doors, an alcove with a
 
 ![A photograph from the book, hung on the wall](/static/bonsai/wall.jpg)
 
+![Three on the table, the rest on the shelf](/static/bonsai/collection.jpg)
+
 **Speed.** Care (water, food, health) is stepped for every tree every frame, because it is a few multiplications. Growth is taken one tree per frame in rotation. At most one tree's mesh is rebuilt per frame, the table first. Only trees on the table cast shadows. Pots share their painted surfaces. Three.js loads only when the widget scrolls into view. If frames start taking too long the renderer gives up resolution first and shadow updates second.
 
 ## What could be better
 
 - **Trees from images.** Brian's idea, and still the one most worth trying: generate an image of a bonsai, remove the foliage, turn the bare trunk into a mesh with an image-to-3D model, recover a skeleton from the mesh, and let this growth model put the foliage back.
-- **Wiring branches.** The wire here only holds the tree in the pot. The other use of wire, bending a branch and having it hold, is the half of bonsai that is still missing.
+- **Wire that takes time.** A bent branch holds at once. A real one has to grow into its new shape over a season, and wire left on too long bites into the bark and scars it.
+- **The rest of the house.** You can walk the room and the garden now. The room wants a house around it, and the trees want a bench outside, where bonsai actually live.
 - **Repotting and root pruning**, which in reality is what resets the pot's capacity. The roots are drawn now, so there is something to prune.
 - **Branch collars.** Where a branch leaves the trunk the two tubes simply meet. A real collar swells.
 - **Designing a tree.** Choosing a seed is not the same as drawing the line you want.

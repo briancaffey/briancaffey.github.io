@@ -10,7 +10,7 @@ import type { SpecimenData } from './specimen'
 import type { Schedule } from './care'
 
 export type TableWood = 'walnut' | 'keyaki' | 'cedar' | 'ebony'
-export type ToolId = 'shears' | 'cutter' | 'saw' | 'tweezers' | 'wire'
+export type ToolId = 'shears' | 'cutter' | 'saw' | 'tweezers' | 'wire' | 'knife'
 
 export interface Settings {
   /** Show the can and the spray when a tree is watered. */
