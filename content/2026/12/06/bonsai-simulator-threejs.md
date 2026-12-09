@@ -36,6 +36,8 @@ This is version 1. The first version had one tree, one pot shape and one pair of
 
 ## What you can do
 
+- **Be shown around.** The first time you open the room a card offers a tour: thirteen short stops, and the camera goes to each thing as it is described. It can be left at any point and taken again from the Guide.
+- **Start with a full garden.** Nine trees are waiting, each a different species: a maple, a black pine and a juniper on the table, and six more on the shelf. The room opens on the pine.
 - **Keep a collection.** Up to nine trees: three on the table, six on the shelf. Click a tree on the shelf to carry it to the table. Trees that change places go around each other.
 - **Choose a tree by looking at it.** The Trees panel draws a real picture of each species and of the tree you are about to grow. Press **Another** to roll a new seed until you see one you like.
 - **Use the right tool.** Shears, a branch cutter, a saw, tweezers, wire and a jin knife lie in a roll at the front of the table. Click one, press its key, or use the bar. The tool comes up to the eye and turns over once before it goes to work.
@@ -44,6 +46,8 @@ This is version 1. The first version had one tree, one pot shape and one pair of
 - **Walk around.** Press **V**, or the walking figure, and the camera stands up. W A S D or the arrow keys walk, dragging turns the head, and the open screens lead out along the stepping stones. On a phone a pad appears for the thumb.
 - **Ask what anything is.** Right-click any object, or press **?** and then click it. A card says what it is called, how the name is written, and what it is for: the wind bell, the alcove, the akadama in the pot, each tool.
 - **Open the book.** The guide is a stab-bound book lying on the table by the watering can. Click it.
+- **Just look.** The 禅 button, or **H**, hides everything on the screen. Move the pointer to an edge, or press Esc, and it comes back.
+- **Read a tree's notes when you want them.** The name of the tree, top left, is all that is shown. Press it for water, food, health, the season and what has happened lately.
 - **Take photographs.** They go into a photo book, and one can hang on the wall.
 - **Switch language** between English, Japanese and Chinese.
 
@@ -51,7 +55,27 @@ This is version 1. The first version had one tree, one pot shape and one pair of
 
 ![Asking about the wind bell on the veranda](/static/bonsai/about.jpg)
 
+![The first thing a newcomer sees](/static/bonsai/welcome.jpg)
+
+![A stop on the tour: the camera goes to the tool roll, and a ring marks the tools on the bar](/static/bonsai/tour.jpg)
+
 ## The rules, and where they live
+
+### Every tree has a code
+
+A tree here is grown, not stored. Three things decide it: its species, its style, and a seed, which is one whole number. Every choice the growth model makes, where the trunk turns, which bud breaks, which pot it is given, is drawn from a random number generator started from that seed and from nothing else. The clock is never consulted. So the same three things grow the same tree, on any machine, every time.
+
+Written down, they are the tree's code:
+
+```
+pine-moyogi-vq7
+```
+
+The Trees panel shows the code of the tree you are about to grow and of every tree you own, with a button to copy it. Paste a code into **Grow from a code** and that tree grows. The nine trees the garden starts with were chosen this way: I drew a sheet of candidates for each species, picked one by eye, and wrote its seed into the source.
+
+A code is the tree as it was first grown. It is not the tree as it is now: cuts, wire, deadwood and years are saved with your collection in the browser, and two people who grow the same code and prune differently have different trees. That seems right. It is the difference between a seedling and a bonsai.
+
+![Zen: the room with nothing on it](/static/bonsai/zen.jpg)
 
 ### A style is a line
 

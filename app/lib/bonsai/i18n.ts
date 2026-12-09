@@ -38,11 +38,15 @@ const en = {
     keys: 'Keys', version: 'Version {v}',
     snap: 'Snap to base', snapOff: 'Off', snapSmall: 'Close', snapWide: 'Wide',
     wholeTree: 'Whole tree', branchPick: 'Click a branch to zoom in on it.', branchCut: 'Click to cut here.', atBase: 'at the base of the branch', thick: '{n} mm thick', falls: '{pct}% of the foliage', tooThick: 'too thick for this tool',
-    walk: 'Walk', walkTip: 'Walk around the room and the garden', walkHelp: 'W A S D or the arrows to walk · drag to look · V to return', walkTouch: 'Hold the pad to walk · drag to look', ask: 'What is this?', askTip: 'Then click anything to read about it (or right-click it)', askOn: 'Click anything to read about it.', tools: 'Tools', meters: 'Tree'
+    walk: 'Walk', walkTip: 'Walk around the room and the garden', walkHelp: 'W A S D or the arrows to walk · drag to look · V to return', walkTouch: 'Hold the pad to walk · drag to look', ask: 'What is this?', askTip: 'Then click anything to read about it (or right-click it)', askOn: 'Click anything to read about it.', tools: 'Tools', meters: 'Tree',
+    notes: 'Notes on this tree', zen: 'Zen', zenTip: 'Hide everything and just look (H)', zenBack: 'Show the interface', zenHint: 'Move to the edge of the screen, or press Esc, to bring the interface back.',
+    tour: 'Take the tour', tourNext: 'Next', tourBack: 'Back', tourSkip: 'End the tour', tourBegin: 'Begin', tourYes: 'Show me around', tourNo: 'I will find my own way', tourAgain: 'You can take it again from the Guide.',
+    code: 'Code', copy: 'Copy', copied: 'Copied', fromCode: 'Grow from a code', codeHint: 'e.g. pine-moyogi-vq7', codeTip: 'A code always grows the same tree. It describes the tree as first grown, not what has been done to it since.', badCode: 'That is not a tree code.',
+    startOver: 'Start the garden afresh', startOverSure: 'Give every tree away and start again?', startOverTip: 'Replaces the whole collection with the nine trees the garden begins with.'
   },
   keys: [
     ['1 – 9', 'Look at a tree'], ['A  S  D', 'Table, shelf, garden'], ['Q W E R T Y', 'Shears, cutter, saw, tweezers, wire, knife'],
-    ['V', 'Walk around'], ['Right click', 'What is this?'],
+    ['V', 'Walk around'], ['Right click', 'What is this?'], ['H', 'Zen: hide the interface'],
     ['B', 'Branch view'], ['X', 'Roots'], ['Space', 'Pause'], ['Z', 'Undo'], ['P', 'Photograph'], ['F', 'Full screen'],
     ['[  ]', 'Move the tree along the table'], [',  .', 'Turn the tree'], ['Arrows', 'Slide the view'], ['Right drag', 'Slide the view']
   ],
@@ -105,6 +109,21 @@ const en = {
     soil: 'Click to set a stone here', stone: 'Click to lift the stone', weed: 'Click to pull the weed', wire: 'Click to wire the tree in, or cut the wires', tool: 'Pick up: {tool}',
     book: 'Open the book', bend: 'Drag to wire and bend this branch · click a wired branch to take the wire off', jin: 'Click to strip the bark ({pct}% of the foliage goes)'
   },
+  tour: [
+    { t: 'A room for bonsai', b: 'This is a quiet room with nine small trees in it. Would you like to be shown around? It takes about two minutes, and you can stop whenever you like.' },
+    { t: 'The room', b: 'A washitsu: tatami underfoot, paper screens, and an alcove whose scroll reads "one time, one meeting". Drag to look around. Scroll, or pinch, to lean in.' },
+    { t: 'The garden', b: 'Through the open screens: raked gravel, a stone lantern, moss, and bamboo behind the wall. The light moves with the hour, and the garden changes with the season.' },
+    { t: 'The shelf', b: 'Six trees rest here between showings. Click one and it is carried to the table. The table holds three at a time.' },
+    { t: 'Your trees', b: 'In front of you: {species}. Click any tree, its pot or its stand to turn to it. Click its name, top left, to read how it is doing: water, food, health, and what it needs.' },
+    { t: 'The tools', b: 'Six tools lie in the roll. Click one there, or on the bar. Shears take shoots and twigs. The branch cutter takes branches. The saw takes anything thicker: hold on the branch and stroke.' },
+    { t: 'The fine work', b: 'Tweezers pull weeds and set stones on the soil. Wire bends a branch: press on it and drag. The knife strips a branch to silver deadwood, the mark of an old tree.' },
+    { t: 'Make a cut', b: 'Point at a branch. A ring shows where the cut will fall, and a line tells you how much foliage goes with it. Click to cut. If you regret it, Undo puts the branch back.' },
+    { t: 'Water and food', b: 'The trees are watered and fed for you when they need it. You can also do it by hand here, or pick up the copper can and hold it over a pot. Sweep puts the clippings in the basket.' },
+    { t: 'Everything else', b: 'Trees: grow new ones and move them about. Care: the schedule, the sun, the speed of time. Stats: the year ahead. Photos: your album. Guide: how bonsai are really kept.' },
+    { t: 'Walk, and ask', b: 'The walking figure stands you up, to stroll the room and out into the garden. And anything can be asked about: right-click it, or press ? and then click it.' },
+    { t: 'Zen', b: 'When you only want to look, this hides everything on the screen. Move to the edge of the screen, or press Esc, and it all comes back.' },
+    { t: 'That is all', b: 'There is no score and nothing to win. Trees grow slowly. Cut a little, then look for a while.' }
+  ],
   guideTitle: 'Tending a bonsai',
   guide: [
     {
@@ -226,11 +245,15 @@ const ja: Strings = {
     keys: 'キー', version: '第 {v} 版',
     snap: '付け根に吸着', snapOff: 'なし', snapSmall: '近いとき', snapWide: '広め',
     wholeTree: '樹全体', branchPick: '枝をクリックすると拡大します。', branchCut: 'クリックでここを切ります。', atBase: '枝の付け根', thick: '太さ {n} mm', falls: '葉の {pct}%', tooThick: 'この道具には太すぎます',
-    walk: '歩く', walkTip: '部屋と庭を歩いて回る', walkHelp: 'W A S D か矢印で歩く・ドラッグで見回す・V で戻る', walkTouch: 'パッドを押して歩く・ドラッグで見回す', ask: 'これは何?', askTip: '続けて物をクリックすると説明が出ます(右クリックでも)', askOn: '知りたい物をクリックしてください。', tools: '道具', meters: '樹'
+    walk: '歩く', walkTip: '部屋と庭を歩いて回る', walkHelp: 'W A S D か矢印で歩く・ドラッグで見回す・V で戻る', walkTouch: 'パッドを押して歩く・ドラッグで見回す', ask: 'これは何?', askTip: '続けて物をクリックすると説明が出ます(右クリックでも)', askOn: '知りたい物をクリックしてください。', tools: '道具', meters: '樹',
+    notes: 'この樹の覚え書き', zen: '禅', zenTip: '表示をすべて隠して、ただ眺める(H)', zenBack: '表示を戻す', zenHint: '画面の端にポインターを寄せるか、Esc を押すと表示が戻ります。',
+    tour: '案内を見る', tourNext: '次へ', tourBack: '戻る', tourSkip: '案内を終える', tourBegin: '始める', tourYes: '案内してください', tourNo: '自分で歩いてみます', tourAgain: '案内は「手引き」からいつでも見られます。',
+    code: '符号', copy: '写す', copied: '写しました', fromCode: '符号から育てる', codeHint: '例:pine-moyogi-vq7', codeTip: '同じ符号からは、いつも同じ樹が育ちます。符号が表すのは育てた時の姿で、その後の手入れは含みません。', badCode: '樹の符号ではありません。',
+    startOver: '庭を最初からやり直す', startOverSure: 'すべての樹を手放して、やり直しますか?', startOverTip: '所蔵をすべて、庭の最初の九本に入れ替えます。'
   },
   keys: [
     ['1 – 9', '樹を見る'], ['A  S  D', '卓・棚・庭'], ['Q W E R T Y', '鋏・又枝切り・鋸・ピンセット・針金・神刀'],
-    ['V', '歩いて回る'], ['右クリック', 'これは何?'],
+    ['V', '歩いて回る'], ['右クリック', 'これは何?'], ['H', '禅:表示を隠す'],
     ['B', '枝ぶり図'], ['X', '根'], ['Space', '停止'], ['Z', '戻す'], ['P', '写真'], ['F', '全画面'],
     ['[  ]', '卓の上で樹を動かす'], [',  .', '樹を回す'], ['矢印', '視点をずらす'], ['右ドラッグ', '視点をずらす']
   ],
@@ -293,6 +316,21 @@ const ja: Strings = {
     soil: 'クリックで石を置きます', stone: 'クリックで石を外します', weed: 'クリックで雑草を抜きます', wire: 'クリックで針金を掛ける/切る', tool: '持ち替える:{tool}',
     book: '本を開く', bend: 'ドラッグで針金を掛けて曲げる・針金のある枝はクリックで外す', jin: 'クリックで皮を剥ぎます(葉の {pct}% がなくなります)'
   },
+  tour: [
+    { t: '盆栽の部屋', b: '九本の小さな樹がある、静かな部屋です。ひととおりご案内しましょうか。二分ほどで、いつでもやめられます。' },
+    { t: '部屋', b: '和室です。足もとは畳、紙の障子、床の間の掛け軸には「一期一会」。ドラッグで見回し、ホイールやピンチで近づきます。' },
+    { t: '庭', b: '開けた障子の向こうに、砂紋を引いた砂、石灯籠、苔、塀の奥の竹。光は時刻とともに動き、庭は季節とともに変わります。' },
+    { t: '棚', b: '飾らないあいだ、六本の樹がここで休んでいます。クリックすると卓へ運ばれます。卓に置けるのは三本までです。' },
+    { t: '樹', b: '目の前の樹は{species}です。樹や鉢、卓をクリックすると、その樹に向き直ります。左上の名前をクリックすると、水・肥料・樹勢と、いま必要なことが読めます。' },
+    { t: '道具', b: '道具入れに六つの道具が並んでいます。そこで、または下の列でクリックして持ち替えます。剪定鋏は新梢と小枝に。又枝切りは枝に。鋸はもっと太い枝に。枝を押さえて前後に引きます。' },
+    { t: '細かな仕事', b: 'ピンセットは雑草を抜き、用土に石を置きます。針金は枝を曲げます。枝を押さえてドラッグしてください。神刀は枝の皮を剥ぎ、古木のしるしである白い枯れ枝にします。' },
+    { t: '切ってみる', b: '枝にポインターを合わせると、切る位置に輪が出て、どれだけ葉が落ちるかが示されます。クリックで切ります。後悔したら「戻す」で枝が戻ります。' },
+    { t: '水と肥料', b: '水やりと施肥は、必要なときに自動で行われます。ここから手でやることも、銅の如雨露を持って鉢の上にかざすこともできます。「掃除」は切り枝をかごに入れます。' },
+    { t: 'そのほか', b: '樹:新しく育て、置き場所を替える。手入れ:予定、日当たり、時間の速さ。統計:これからの一年。写真帖:撮った写真。手引き:本当の盆栽の育て方。' },
+    { t: '歩く、たずねる', b: '人の形のボタンで立ち上がり、部屋を歩いて庭へも出られます。そして何でもたずねられます。右クリックするか、「?」を押してからクリックしてください。' },
+    { t: '禅', b: 'ただ眺めていたいときは、これで画面の表示がすべて消えます。画面の端にポインターを寄せるか、Esc を押せば戻ります。' },
+    { t: '以上です', b: '点数も、勝ち負けもありません。樹はゆっくり育ちます。少し切って、しばらく眺めてください。' }
+  ],
   guideTitle: '盆栽の手入れ',
   guide: [
     {
@@ -412,11 +450,15 @@ const zh: Strings = {
     keys: '按键', version: '第 {v} 版',
     snap: '吸附到枝基', snapOff: '关', snapSmall: '靠近时', snapWide: '较宽',
     wholeTree: '整棵树', branchPick: '点击一根枝条放大查看。', branchCut: '点击在这里剪。', atBase: '枝条基部', thick: '粗 {n} 毫米', falls: '叶量的 {pct}%', tooThick: '这把工具剪不动',
-    walk: '走动', walkTip: '在房间和庭院里走走', walkHelp: 'W A S D 或方向键行走 · 拖动环顾 · 按 V 返回', walkTouch: '按住方向键行走 · 拖动环顾', ask: '这是什么?', askTip: '然后点击任何东西查看说明(也可以右键点击)', askOn: '点击想了解的东西。', tools: '工具', meters: '树'
+    walk: '走动', walkTip: '在房间和庭院里走走', walkHelp: 'W A S D 或方向键行走 · 拖动环顾 · 按 V 返回', walkTouch: '按住方向键行走 · 拖动环顾', ask: '这是什么?', askTip: '然后点击任何东西查看说明(也可以右键点击)', askOn: '点击想了解的东西。', tools: '工具', meters: '树',
+    notes: '这棵树的记录', zen: '禅', zenTip: '隐藏全部界面,只是静静地看(H)', zenBack: '显示界面', zenHint: '把鼠标移到屏幕边缘,或按 Esc,界面就会回来。',
+    tour: '开始导览', tourNext: '下一步', tourBack: '上一步', tourSkip: '结束导览', tourBegin: '开始', tourYes: '带我看看', tourNo: '我自己逛逛', tourAgain: '随时可以从“指南”里重新导览。',
+    code: '编码', copy: '复制', copied: '已复制', fromCode: '按编码培育', codeHint: '例如 pine-moyogi-vq7', codeTip: '同一个编码永远长出同一棵树。编码记录的是树最初的样子,不包括之后的修剪。', badCode: '这不是树的编码。',
+    startOver: '重新开始整个庭院', startOverSure: '把所有的树送走,重新开始?', startOverTip: '把全部收藏换成庭院最初的九棵树。'
   },
   keys: [
     ['1 – 9', '查看某棵树'], ['A  S  D', '桌面、架子、庭院'], ['Q W E R T Y', '剪刀、凹口剪、锯、镊子、铝线、神枝刀'],
-    ['V', '四处走动'], ['右键点击', '这是什么?'],
+    ['V', '四处走动'], ['右键点击', '这是什么?'], ['H', '禅:隐藏界面'],
     ['B', '枝干图'], ['X', '根'], ['Space', '暂停'], ['Z', '撤销'], ['P', '拍照'], ['F', '全屏'],
     ['[  ]', '在桌上移动树'], [',  .', '转动树'], ['方向键', '平移视角'], ['右键拖动', '平移视角']
   ],
@@ -479,6 +521,21 @@ const zh: Strings = {
     soil: '点击在这里放一块石头', stone: '点击取走石头', weed: '点击拔掉杂草', wire: '点击固定或剪断铝线', tool: '拿起:{tool}',
     book: '打开这本书', bend: '拖动给这根枝缠线并弯曲 · 点击缠了线的枝取下铝线', jin: '点击剥皮(会失去 {pct}% 的叶子)'
   },
+  tour: [
+    { t: '盆景之室', b: '这是一间安静的屋子,里面有九棵小树。要不要带你看一圈?大约两分钟,随时可以停下。' },
+    { t: '房间', b: '一间和室:脚下是榻榻米,四周是纸糊的障子,壁龛里的挂轴写着“一期一会”。拖动可以环顾四周,滚轮或双指可以凑近。' },
+    { t: '庭院', b: '拉开的障子外面:耙过的白砂、石灯笼、青苔,还有围墙后面的竹子。光线随时辰移动,庭院随季节变化。' },
+    { t: '架子', b: '六棵树平时在这里休息。点击其中一棵,它就会被搬到桌上。桌上一次能放三棵。' },
+    { t: '你的树', b: '眼前这一棵是{species}。点击任何一棵树、它的盆或几架,镜头就会转向它。点击左上角的名字,可以看它的状况:水分、肥料、树势,以及它需要什么。' },
+    { t: '工具', b: '工具卷里有六件工具。在那里点击,或者在下面的工具栏上选。修枝剪剪新梢和细枝,凹口剪剪枝条,更粗的用锯:按住枝条来回拉。' },
+    { t: '细活', b: '镊子拔杂草、在盆土上摆石头。铝线用来弯枝:按住枝条拖动。神枝刀把枝条剥成银白的枯枝,那是老树的标记。' },
+    { t: '剪一刀', b: '把指针移到枝条上。圆环标出下剪的位置,一行字告诉你会带走多少叶子。点击就剪。后悔了,“撤销”会把枝接回去。' },
+    { t: '水和肥', b: '树需要的时候会自动浇水、施肥。你也可以在这里手动来,或者拿起铜水壶举到盆的上方。“清扫”会把剪下的枝叶收进篮子。' },
+    { t: '其他', b: '树:培育新树、调换位置。养护:日程、日照、时间的快慢。统计:未来一年。相册:你拍的照片。指南:真正的盆景是怎么养的。' },
+    { t: '走走,问问', b: '点那个行走的小人就能站起来,在房间里走动,还可以走到庭院里。任何东西都可以问:右键点击它,或者先按“?”再点击它。' },
+    { t: '禅', b: '只想静静地看的时候,它会把屏幕上的一切都藏起来。把鼠标移到屏幕边缘,或按 Esc,就都回来了。' },
+    { t: '就这些', b: '没有分数,也没有输赢。树长得很慢。剪一点,然后看一会儿。' }
+  ],
   guideTitle: '盆景的养护',
   guide: [
     {

@@ -13,6 +13,7 @@ import { SPECIES, type SpeciesId, type StyleId, type Season } from './species'
 import { subtree, type TNode } from './tree'
 import { buildWood, type Wood } from './treeMesh'
 import { dropTexture } from './textures'
+import { newSeed } from './code'
 import * as roomParts from './room'
 import * as gardenParts from './garden'
 import { buildRoom, tableSpot, FLOOR, TABLE, BASKET, CAN_REST, SHELF, MAX_TABLE, TOOL_ROLL, type Room } from './room'
@@ -33,7 +34,7 @@ import {
 } from './store'
 
 export const MAX_TREES = MAX_TABLE + SHELF.length
-export const VERSION = '1.1'
+export const VERSION = '1.2'
 
 export interface TreeInfo {
   id: number
@@ -150,7 +151,22 @@ const GROUNDS: { wallX: number, stepX: number, z0: number, z1: number, y: number
   ...((gardenParts as unknown as { GARDEN_BOUNDS?: object }).GARDEN_BOUNDS ?? {})
 }
 const UP = new Vector3(0, 1, 0)
-const STARTERS: Array<[SpeciesId, StyleId | 'random']> = [['pine', 'moyogi'], ['maple', 'random'], ['juniper', 'random']]
+/**
+ * The garden a newcomer walks into: nine trees, each a different species,
+ * each chosen by eye from its seed. Three stand on the table, left to right,
+ * with the pine in the middle; six fill the shelf.
+ */
+const STARTERS: Array<{ species: SpeciesId, style: StyleId, seed: number, where: 'table' | 'shelf', slot: number }> = [
+  { species: 'maple', style: 'moyogi', seed: 49169, where: 'table', slot: 0 },
+  { species: 'pine', style: 'moyogi', seed: 41119, where: 'table', slot: 1 },
+  { species: 'juniper', style: 'hankengai', seed: 9836, where: 'table', slot: 2 },
+  { species: 'sakura', style: 'moyogi', seed: 1786, where: 'shelf', slot: 0 },
+  { species: 'elm', style: 'hokidachi', seed: 9312, where: 'shelf', slot: 1 },
+  { species: 'willow', style: 'shidare', seed: 49300, where: 'shelf', slot: 2 },
+  { species: 'wisteria', style: 'shidare', seed: 33724, where: 'shelf', slot: 3 },
+  { species: 'cedar', style: 'yoseue', seed: 17493, where: 'shelf', slot: 4 },
+  { species: 'ficus', style: 'ishizuki', seed: 49169, where: 'shelf', slot: 5 }
+]
 /** The camera's look-at point may not leave this box, which is the room less a margin. */
 const ROOM = { x0: -3.6, x1: 4.3, y0: -0.4, y1: 3.0, z0: -4.3, z1: 3.3 }
 
@@ -184,6 +200,7 @@ export class BonsaiGame {
   private strip = false
   private pointer = new Vector2(-9, -9)
   private pointerInside = false
+  private byMouse = false
   private down: { x: number, y: number, hover: Hover | null } | null = null
   private ray = new Ray()
   private clock = 0
@@ -297,6 +314,8 @@ export class BonsaiGame {
     this.restore(saved)
     this.resize()
     this.frameAll(false)
+    // A new garden opens on the tree in the middle of the table.
+    if (!saved) { this.present(false) }
     this.last = performance.now()
     this.raf = requestAnimationFrame(this.frame)
   }
@@ -322,14 +341,60 @@ export class BonsaiGame {
       s.schedule = { ...defaultSchedule(), water: 'dry', feed: 'days', feedEvery: 40 }
     }
     if (!this.trees.length) {
-      STARTERS.forEach(([species, style], i) => {
-        this.adopt(this.fresh(species, style, i === 0 ? 'table' : 'shelf', i === 0 ? 0 : i - 1))
-      })
+      this.plantStarters()
+      s.focus = this.table()[1]?.id ?? -1
     }
     this.applySettings()
     this.layout(false)
     if (!this.spec(s.focus)) { s.focus = (this.table()[0] ?? this.trees[0])?.id ?? -1 }
     this.pushState()
+  }
+
+  private plantStarters () {
+    for (const t of STARTERS) { this.adopt(this.fresh(t.species, t.style, t.where, t.slot, t.seed)) }
+  }
+
+  /** Give every tree away and begin again with the nine the garden starts with, on the first day of spring. */
+  startOver () {
+    for (const t of this.trees) { t.dispose() }
+    this.trees = []
+    this.undos = []
+    this.hover = null
+    for (const p of this.pieces) { this.disposePiece(p) }
+    this.pieces = []
+    const s = this.state
+    this.dayF = 0; s.day = 0; s.season = seasonOf(0); s.cuts = 0; s.tidied = 0; s.events = []
+    this.applySeason()
+    this.plantStarters()
+    this.layout(false)
+    s.focus = this.table()[1]?.id ?? -1
+    this.showHover()
+    this.present(false)
+    void this.save()
+    this.pushState()
+  }
+
+  /** Bring the camera round to the tree in focus. */
+  lookAtFocus () { if (this.spec(this.state.focus)) { this.setFocus(this.state.focus, true) } }
+
+  /**
+   * The view the garden opens on: the tree in focus seen whole, a little from
+   * the left and a little from above, with the alcove behind it.
+   */
+  present (glide: boolean) {
+    const spec = this.spec(this.state.focus)
+    if (!spec) { return }
+    this.controls.autoRotate = false
+    this.camTree = spec.id
+    const target = spec.mid(new Vector3())
+    target.y += 0.08
+    const az = 0.42; const polar = 1.3; const dist = 3.35
+    const pos = new Vector3(target.x + dist * Math.sin(polar) * Math.sin(az), target.y + dist * Math.cos(polar), target.z + dist * Math.sin(polar) * Math.cos(az))
+    if (glide) { this.camGoal = { target, pos }; return }
+    this.camGoal = null
+    this.controls.target.copy(target)
+    this.camera.position.copy(pos)
+    this.controls.update()
   }
 
   private pickStyle (species: SpeciesId, seed: number): StyleId {
@@ -348,7 +413,7 @@ export class BonsaiGame {
     return style === 'random' ? this.pickStyle(species, seed) : style
   }
 
-  private fresh (species: SpeciesId, style: StyleId | 'random', where: 'table' | 'shelf', slot: number, seed = Math.floor(Math.random() * 1e9)): SpecimenData {
+  private fresh (species: SpeciesId, style: StyleId | 'random', where: 'table' | 'shelf', slot: number, seed = newSeed()): SpecimenData {
     const care = newCare()
     care.lastWater = care.lastFeed = this.state.day
     return { id: this.nextId++, species, style: this.styleFor(species, style, seed), seed, yaw: 0, where, slot, care, cuts: 0, born: this.state.day }
@@ -1250,6 +1315,13 @@ export class BonsaiGame {
       this.kit.point(h.point, this.camera)
       this.marker.visible = false
       cursor = 'none'
+    } else if (!h && this.inHand()) {
+      // Over nothing in particular the tool still rides under the pointer, as it would in the hand.
+      this.setRay()
+      const reach = clamp(this.camera.position.distanceTo(this.controls.target) * 0.82, 1.2, 4.5)
+      this.kit.hold(true)
+      this.kit.point(this.ray.origin.clone().addScaledVector(this.ray.direction, reach), this.camera)
+      this.marker.visible = false
     } else {
       this.kit.hold(false)
       this.marker.visible = false
@@ -1269,6 +1341,11 @@ export class BonsaiGame {
     if (!same) { this.state.hover = next; this.pushState() }
   }
 
+  /** Whether a tool should be shown riding the pointer: a mouse, inside the room, doing nothing else. */
+  private inHand () {
+    return this.byMouse && this.pointerInside && !this.state.walk && !this.down && !this.drag && !this.turn && !this.can.held && !this.askNext
+  }
+
   private setPointer (ev: PointerEvent) {
     const rect = this.renderer.domElement.getBoundingClientRect()
     this.pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
@@ -1278,6 +1355,7 @@ export class BonsaiGame {
 
   private onMove = (ev: PointerEvent) => {
     this.pointerInside = true
+    this.byMouse = ev.pointerType === 'mouse'
     this.setPointer(ev)
     if (this.drag) {
       this.setRay()
@@ -1990,14 +2068,14 @@ export class BonsaiGame {
     if (show) {
       // Up from the roll to a hand's breadth from the eye, turned over once, and back.
       show.t += dt
-      const T = 2.4
-      const k = show.t < 0.45 ? show.t / 0.45 : show.t > T - 0.4 ? Math.max(0, (T - show.t) / 0.4) : 1
+      const T = 1.15
+      const k = show.t < 0.3 ? show.t / 0.3 : show.t > T - 0.28 ? Math.max(0, (T - show.t) / 0.28) : 1
       const e = k * k * (3 - 2 * k)
       const hand = this.kit.hand
       const fwd = this.camera.getWorldDirection(new Vector3())
       const up = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)
       this.kit.hold(true)
-      hand.quaternion.copy(this.camera.quaternion).multiply(new Quaternion().setFromEuler(new Euler(0.3, 0.5 + show.t / T * Math.PI * 2, -0.75)))
+      hand.quaternion.copy(this.camera.quaternion).multiply(new Quaternion().setFromEuler(new Euler(0.3, 0.2 + show.t / T * Math.PI * 0.8, -0.75)))
       // Far enough off that the whole tool is in the picture, and held by its middle, not its tip.
       hand.position.set(0, 0, 0)
       hand.updateMatrixWorld(true)
