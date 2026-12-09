@@ -2,11 +2,12 @@
   <div
     ref="frame"
     class="bonsai"
-    :class="{ 'bonsai--full': full, 'bonsai--compact': compact, 'bonsai--narrow': narrow, 'bonsai--walk': s?.walk, 'bonsai--asking': asking, 'bonsai--keys': s?.settings.keys }"
+    :class="{ 'bonsai--full': full, 'bonsai--compact': compact, 'bonsai--narrow': narrow, 'bonsai--walk': s?.walk, 'bonsai--asking': asking, 'bonsai--zen': zen, 'bonsai--edge': nearEdge, 'bonsai--tour': step >= 0, 'bonsai--keys': s?.settings.keys }"
     :lang="lang === 'zh' ? 'zh-Hans' : lang"
     data-testid="bonsai"
     @pointerenter="inside = true"
-    @pointerleave="inside = false"
+    @pointerleave="inside = false; nearEdge = false"
+    @pointermove="edge"
   >
     <div ref="stage" class="bonsai__stage" />
 
@@ -16,19 +17,20 @@
     </div>
 
     <template v-if="ready && s">
-      <header v-if="focus" class="bonsai__title">
+      <!-- The name of the tree in focus. It is also the door to everything known about it. -->
+      <button v-if="focus" class="bonsai__title" :class="{ 'bonsai__title--open': notes }" :title="L.ui.notes" :aria-expanded="notes" data-testid="bonsai-title" @click="toggleNotes">
         <span class="bonsai__kanji">{{ allSpecies[focus.species].kanji }}</span>
-        <span class="bonsai__names">
-          <strong data-testid="bonsai-name">{{ L.species[focus.species].name }}</strong>
-          <em>{{ allSpecies[focus.species].latin }} · {{ L.styles[focus.style].name }}{{ lang === 'en' ? ' ' + allStyles[focus.style].kanji : '' }}</em>
-        </span>
-      </header>
+        <strong data-testid="bonsai-name">{{ L.species[focus.species].name }}</strong>
+        <i v-if="hintText && !notes" class="bonsai__dot" />
+        <b class="bonsai__chev">{{ notes ? '▾' : '▸' }}</b>
+      </button>
 
-      <div class="bonsai__left">
-        <div class="panel meters">
-          <div v-if="focus" class="meters__grid">
+      <transition name="fade">
+        <div v-if="notes && focus" class="panel bonsai__notes" data-testid="bonsai-notes">
+          <p class="notes__sub">{{ allSpecies[focus.species].latin }} · {{ L.styles[focus.style].name }}{{ lang === 'en' ? ' ' + allStyles[focus.style].kanji : '' }}</p>
+          <div class="meters__grid">
             <div v-for="m in meters" :key="m.label" class="meter" :title="m.title">
-              <span class="meter__label">{{ m.label }}</span>
+              <span class="meter__label">{{ m.label }}<b>{{ Math.round(m.value * 100) }}</b></span>
               <span class="meter__bar"><span class="meter__fill" :style="{ width: m.value * 100 + '%', background: m.color }" /></span>
             </div>
           </div>
@@ -43,24 +45,19 @@
               @click="game?.setSeason(x)"
             >{{ L.seasons[x] }}</button>
           </div>
-        </div>
-
-        <!-- What has happened, newest last; and what the tree in focus needs. Folds to one line. -->
-        <div class="panel feed" :class="{ 'feed--shut': !feedOpen }" data-testid="bonsai-feed">
-          <button class="feed__head" :aria-expanded="feedOpen" data-testid="bonsai-feed-toggle" @click="feedOpen = !feedOpen">
-            <span>{{ L.ui.feedTitle }}</span><i v-if="hintText && !feedOpen" class="feed__dot" /><b>{{ feedOpen ? '▾' : '▸' }}</b>
-          </button>
-          <template v-if="feedOpen">
+          <!-- What the tree needs, and what has happened, newest last. -->
+          <div class="feed" data-testid="bonsai-feed">
             <p v-if="hintText" class="feed__hint">{{ hintText }}</p>
-            <transition-group name="feed" tag="ul">
-              <li v-for="e in recent" :key="e.id">{{ eventText(e) }}</li>
-            </transition-group>
+            <ul><li v-for="e in recent" :key="e.id">{{ eventText(e) }}</li></ul>
             <p v-if="!recent.length && !hintText" class="feed__none">{{ L.ui.noEvents }}</p>
-          </template>
+          </div>
         </div>
+      </transition>
 
-        <p v-if="contextText" class="panel bonsai__context">{{ contextText }}</p>
-      </div>
+      <!-- One quiet line: what a click here will do, or what has just happened. -->
+      <transition name="fade">
+        <p v-if="lineText && step < 0" :key="lineText" class="bonsai__line" data-testid="bonsai-line">{{ lineText }}</p>
+      </transition>
 
       <div class="bonsai__corner">
         <div class="langs" role="group" aria-label="Language">
@@ -75,6 +72,7 @@
         <button class="icon" :class="{ 'icon--on': s.music }" :aria-pressed="s.music" :title="L.ui.music" @click="game?.setMusic(!s.music)">♪</button>
         <button class="icon" :title="L.ui.photo" data-testid="bonsai-photo" @click="photo">📷</button>
         <button class="icon" :class="{ 'icon--on': asking }" :title="L.ui.ask + ' — ' + L.ui.askTip" data-testid="bonsai-ask" @click="askMode">?</button>
+        <button class="icon icon--zen" :title="L.ui.zenTip" data-testid="bonsai-zen" @click="setZen(true)">禅</button>
         <button class="icon icon--wide" :title="full ? L.ui.close : L.ui.fullscreen" data-testid="bonsai-fullscreen" @click="toggleFull">
           <span>{{ full ? '✕' : '⤢' }}</span><i>{{ full ? L.ui.close : L.ui.fullscreen }}</i>
         </button>
@@ -148,8 +146,11 @@
                     <div><dt>{{ L.ui.balance }}</dt><dd>{{ t.tied ? L.ui.wiredIn : t.loose ? L.ui.leaning : L.ui.stable }}</dd></div>
                     <div><dt>{{ L.ui.weeds }}</dt><dd>{{ t.weeds }}</dd></div>
                     <div><dt>{{ L.ui.cuts }}</dt><dd>{{ t.cuts }}</dd></div>
-                    <div><dt>{{ L.ui.seed }}</dt><dd>{{ info.seed }}</dd></div>
                   </dl>
+                  <p class="code" :title="L.ui.codeTip">
+                    <span>{{ L.ui.code }}</span><code :data-testid="'bonsai-code-' + t.id">{{ codeOf(t, info.seed) }}</code>
+                    <button @click="copy(codeOf(t, info.seed))">{{ copied === codeOf(t, info.seed) ? L.ui.copied : L.ui.copy }}</button>
+                  </p>
                   <button class="btnb btnb--quiet" :data-testid="'bonsai-roots-' + t.id" @click="game?.setGlass(t.id, !t.glass)">{{ t.glass ? L.ui.hideRoots : L.ui.seeRoots }}</button>
                 </div>
               </li>
@@ -189,6 +190,17 @@
               <button class="btnb" :disabled="s.trees.length >= maxTrees" data-testid="bonsai-new" @click="grow">✦ {{ L.ui.growThis }}</button>
             </div>
           </div>
+          <!-- Every tree has a code, and a code always grows the same tree. -->
+          <p class="code" :title="L.ui.codeTip">
+            <span>{{ L.ui.code }}</span><code data-testid="bonsai-candidate-code">{{ candidateCode }}</code>
+            <button @click="copy(candidateCode)">{{ copied === candidateCode ? L.ui.copied : L.ui.copy }}</button>
+          </p>
+          <form class="code code--in" @submit.prevent="growFromCode">
+            <span>{{ L.ui.fromCode }}</span>
+            <input v-model="codeText" class="code__field" :class="{ 'code__field--bad': codeBad }" :placeholder="L.ui.codeHint" spellcheck="false" autocapitalize="off" autocomplete="off" data-testid="bonsai-code-input" @input="codeBad = false">
+            <button type="submit" :disabled="!codeText.trim() || s.trees.length >= maxTrees" data-testid="bonsai-code-grow">✦</button>
+          </form>
+          <p class="pop__tip">{{ codeBad ? L.ui.badCode : L.ui.codeTip }}</p>
         </section>
       </transition>
 
@@ -249,6 +261,7 @@
             <input v-model.number="volume" type="range" min="0" max="1" step="0.01" @input="game?.audio.setSfxVolume(volume)">
           </label>
           <p class="pop__tip">{{ s.kept ? L.ui.savedKept : L.ui.saved }} · {{ fill(L.ui.version, { v: version }) }}</p>
+          <button class="btnb btnb--quiet" :class="{ 'btnb--sure': sureOver }" :title="L.ui.startOverTip" data-testid="bonsai-startover" @click="startOver">{{ sureOver ? L.ui.startOverSure : L.ui.startOver }}</button>
         </section>
       </transition>
 
@@ -319,6 +332,7 @@
 
       <transition name="fade">
         <section v-if="menu === 'guide'" class="bonsai__pop bonsai__pop--wide bonsai__guide panel">
+          <button class="btnb" data-testid="bonsai-tour-again" @click="startTour(1)">❖ {{ L.ui.tour }}</button>
           <h3>{{ L.guideTitle }}</h3>
           <template v-for="sec in L.guide" :key="sec.h">
             <h4>{{ sec.h }}</h4>
@@ -393,6 +407,35 @@
         </div>
       </template>
 
+      <!-- The tour: one card at a time, and a ring round whatever it is talking about. -->
+      <div v-if="ring" class="tour__ring" :style="ring" />
+      <transition name="rise">
+        <article v-if="step >= 0" :key="step" class="tour" :class="{ 'tour--first': step === 0 }" data-testid="bonsai-tour">
+          <span class="tour__seal">{{ tourSeal }}</span>
+          <div class="tour__body">
+            <h3>{{ tourCard.t }}</h3>
+            <p>{{ tourCard.b }}</p>
+            <p v-if="step === lastStep" class="tour__again">{{ L.ui.tourAgain }}</p>
+          </div>
+          <footer v-if="step === 0">
+            <button class="tour__quiet" data-testid="bonsai-tour-no" @click="endTour">{{ L.ui.tourNo }}</button>
+            <button class="tour__go" data-testid="bonsai-tour-yes" @click="goStep(1)">{{ L.ui.tourYes }} →</button>
+          </footer>
+          <footer v-else>
+            <button class="tour__quiet" @click="endTour">{{ L.ui.tourSkip }}</button>
+            <span class="tour__dots"><i v-for="n in lastStep" :key="n" :class="{ 'tour__dot--on': n === step }" /></span>
+            <button v-if="step > 1" class="tour__quiet" @click="goStep(step - 1)">← {{ L.ui.tourBack }}</button>
+            <button class="tour__go" data-testid="bonsai-tour-next" @click="step === lastStep ? endTour() : goStep(step + 1)">{{ step === lastStep ? L.ui.tourBegin : L.ui.tourNext + ' →' }}</button>
+          </footer>
+        </article>
+      </transition>
+
+      <!-- Zen: nothing on the screen but the room. The way back waits at the edge. -->
+      <template v-if="zen">
+        <transition name="fade"><p v-if="zenNote" class="zen__note">{{ L.ui.zenHint }}</p></transition>
+        <button class="zen__back" :title="L.ui.zenBack" data-testid="bonsai-zen-back" @click="setZen(false)"><span>禅</span>{{ L.ui.zenBack }}</button>
+      </template>
+
       <!-- What the thing the player asked about is. -->
       <transition name="fade">
         <div v-if="thing" class="about" data-testid="bonsai-about" @click.self="game?.closeAbout()">
@@ -415,6 +458,7 @@ import type { BonsaiGame, GameState, TreeInfo, Event as FeedEvent } from '~/lib/
 import type { Outlook } from '~/lib/bonsai/care'
 import type { ToolId, TableWood } from '~/lib/bonsai/store'
 import { THINGS, type Thing } from '~/lib/bonsai/things'
+import { treeCode, parseCode, newSeed } from '~/lib/bonsai/code'
 
 type Menu = '' | 'trees' | 'care' | 'stats' | 'photos' | 'guide'
 interface Shot { id: number, day: number, url: string, blob: Blob }
@@ -427,14 +471,24 @@ const failed = ref(false)
 const full = ref(false)
 const compact = ref(false)
 const narrow = ref(false)
-const feedOpen = ref(true)
+const notes = ref(false)
+const zen = ref(false)
+const zenNote = ref(false)
+const nearEdge = ref(false)
+const step = ref(-1)
+const ring = ref<Record<string, string> | null>(null)
+const codeText = ref('')
+const codeBad = ref(false)
+const copied = ref('')
+const sureOver = ref(false)
+const toast = ref('')
 const asking = ref(false)
 const inside = ref(false)
 const menu = ref<Menu>('')
 const lang = ref<Lang>('en')
 const speciesPick = ref<SpeciesId>('maple')
 const stylePick = ref<StyleId | 'random'>('random')
-const seedPick = ref(Math.floor(Math.random() * 1e9))
+const seedPick = ref(newSeed())
 const candidate = ref('')
 const candidateStyle = ref<StyleId>('moyogi')
 const cards = ref<Partial<Record<SpeciesId, string>>>({})
@@ -532,8 +586,108 @@ const hoverText = computed(() => {
   return t[h.kind]
 })
 
-/** The line under the feed: what a click will do, or how to ask. */
-const contextText = computed(() => asking.value ? L.value.ui.askOn : hoverText.value)
+/** The one line at the foot of the picture: how to ask, what a click will do, or what has just happened. */
+const lineText = computed(() => asking.value ? L.value.ui.askOn : hoverText.value || toast.value)
+
+const candidateCode = computed(() => treeCode({ species: speciesPick.value, style: candidateStyle.value, seed: seedPick.value }))
+const codeOf = (t: TreeInfo, seed: number) => treeCode({ species: t.species, style: t.style, seed })
+
+async function copy (text: string) {
+  try { await navigator.clipboard.writeText(text); copied.value = text; window.setTimeout(() => { if (copied.value === text) { copied.value = '' } }, 1600) } catch { /* the code is on the screen to be read */ }
+}
+
+function growFromCode () {
+  const spec = parseCode(codeText.value)
+  if (!spec || !game) { codeBad.value = true; return }
+  game.audio.start(); game.audio.click()
+  if (game.addTree(spec)) { codeText.value = '' }
+}
+
+function startOver () {
+  if (!sureOver.value) { sureOver.value = true; window.setTimeout(() => { sureOver.value = false }, 4000); return }
+  sureOver.value = false
+  portraits.value = {}
+  for (const k of Object.keys(stamps)) { stamps[+k] = '' }
+  game?.startOver()
+  menu.value = ''
+}
+
+function toggleNotes () {
+  notes.value = !notes.value
+  try { localStorage.setItem('bonsai-notes', notes.value ? '1' : '0') } catch { /* not remembered */ }
+}
+
+// ------------------------------------------------------------ zen
+
+let zenTimer = 0
+function setZen (on: boolean) {
+  zen.value = on
+  window.clearTimeout(zenTimer)
+  zenNote.value = on
+  if (on) { menu.value = ''; branchView.value = false; notes.value = false; zenTimer = window.setTimeout(() => { zenNote.value = false }, 4200) }
+}
+/** In zen the way back shows itself when the pointer comes near an edge of the frame. */
+function edge (e: PointerEvent) {
+  if (!zen.value || !frame.value) { return }
+  const r = frame.value.getBoundingClientRect()
+  const m = 70
+  nearEdge.value = e.clientX - r.left < m || r.right - e.clientX < m || e.clientY - r.top < m || r.bottom - e.clientY < m
+}
+
+// ------------------------------------------------------------ the tour
+
+/** What each card of the tour shows: where the camera goes, and what on the screen it is about. */
+const tourPlan: Array<{ seal: string, go?: (g: BonsaiGame) => void, at?: string }> = [
+  { seal: '盆' },
+  { seal: '間', go: g => g.debug.fly(0.62, 1.27, 7.4, [-0.9, 1.15, -1.7]) },
+  { seal: '庭', go: g => g.viewGarden() },
+  { seal: '棚', go: g => g.viewShelf() },
+  { seal: '樹', go: (g) => { g.frameAll(true); const mid = ordered.value.filter(t => t.where === 'table')[1] ?? ordered.value[0]; if (mid) { g.setFocus(mid.id, true) } }, at: '.bonsai__title' },
+  { seal: '鋏', go: g => g.debug.fly(0.2, 0.95, 1.5, [0, 0.03, 0.95]), at: '.tools' },
+  { seal: '技', go: g => g.debug.fly(-0.35, 1.0, 1.6, [0.1, 0.03, 0.95]), at: '.tools' },
+  { seal: '切', go: g => g.present(true), at: '[data-testid=bonsai-undo]' },
+  { seal: '水', go: g => g.debug.fly(-0.6, 0.95, 2.0, [-1.4, 0.12, 0.8]), at: '.acts' },
+  { seal: '他', go: g => g.frameAll(true), at: '.tabs' },
+  { seal: '歩', go: g => g.debug.fly(-1.25, 1.3, 6.0, [-2.6, 1.0, -0.4]), at: '.views' },
+  { seal: '禅', go: g => g.frameAll(true), at: '[data-testid=bonsai-zen]' },
+  { seal: '始', go: g => g.present(true) }
+]
+const lastStep = tourPlan.length - 1
+const tourSeal = computed(() => tourPlan[step.value]?.seal ?? '')
+const tourCard = computed(() => {
+  const c = L.value.tour[step.value] ?? { t: '', b: '' }
+  return { t: c.t, b: fill(c.b, named({ species: focus.value?.species ?? 'pine' })) }
+})
+
+function placeRing () {
+  const sel = tourPlan[step.value]?.at
+  const el = sel && frame.value ? frame.value.querySelector(sel) as HTMLElement | null : null
+  if (!el || !frame.value || !el.offsetParent) { ring.value = null; return }
+  const a = el.getBoundingClientRect(); const b = frame.value.getBoundingClientRect()
+  ring.value = { left: a.left - b.left - 5 + 'px', top: a.top - b.top - 5 + 'px', width: a.width + 10 + 'px', height: a.height + 10 + 'px' }
+}
+
+function goStep (n: number) {
+  if (!game) { return }
+  step.value = n
+  menu.value = ''; branchView.value = false; notes.value = false; asking.value = false
+  if (s.value?.walk) { game.setWalk(false) }
+  game.audio.start()
+  if (n > 0) { game.audio.click() }
+  tourPlan[n]?.go?.(game)
+  nextTick(placeRing)
+}
+function startTour (from = 0) {
+  if (zen.value) { setZen(false) }
+  goStep(from)
+}
+function endTour () {
+  const was = step.value
+  step.value = -1
+  ring.value = null
+  try { localStorage.setItem('bonsai-tour', '1') } catch { /* it will be offered again */ }
+  if (was > 0 && was < lastStep) { game?.present(true) }
+}
 
 /** The entry for whatever was asked about. A tree answers with its species. */
 const thing = computed<Thing | null>(() => {
@@ -612,9 +766,9 @@ function choose (id: SpeciesId) {
 }
 
 /** Show a tree that could be grown: a new seed, or the same seed in another style. */
-function reroll (newSeed: boolean) {
+function reroll (fresh: boolean) {
   if (!game) { return }
-  if (newSeed) { seedPick.value = Math.floor(Math.random() * 1e9) }
+  if (fresh) { seedPick.value = newSeed() }
   const species = speciesPick.value; const seed = seedPick.value
   const style = game.styleFor(species, stylePick.value, seed)
   candidateStyle.value = style
@@ -895,6 +1049,8 @@ function onKeyUp (e: KeyboardEvent) {
 function onKey (e: KeyboardEvent) {
   if (e.key === 'Escape') {
     if (s.value?.about) { game?.closeAbout(); return }
+    if (zen.value) { setZen(false); return }
+    if (step.value >= 0) { endTour(); return }
     if (asking.value) { askMode(); return }
     if (s.value?.walk) { game?.setWalk(false); return }
     if (full.value && !nativeFull) { toggleFull(); return }
@@ -909,6 +1065,12 @@ function onKey (e: KeyboardEvent) {
   }
   const k = e.key.toLowerCase()
   const f = s.value.focus
+  if (k === 'h') { setZen(!zen.value); e.preventDefault(); return }
+  if (step.value >= 0) {
+    // During the tour the keys turn its pages and nothing else.
+    if (k === 'arrowright' || k === 'enter' || k === ' ') { if (step.value === lastStep) { endTour() } else { goStep(step.value + 1) } e.preventDefault() } else if (k === 'arrowleft' && step.value > 1) { goStep(step.value - 1); e.preventDefault() }
+    return
+  }
   if (k === 'v') { game.setWalk(!s.value.walk); e.preventDefault(); return }
   if (s.value.walk && walkKey[k]) { press(walkKey[k], true); e.preventDefault(); return }
   const tool = toolKeys.indexOf(k.toUpperCase())
@@ -934,6 +1096,10 @@ async function start () {
     })
     s.value = { ...game.state }
     ready.value = true
+    // A first visit is met at the door; after that the tour waits in the Guide.
+    let toured = false
+    try { toured = localStorage.getItem('bonsai-tour') === '1' } catch { /* offer it */ }
+    if (!toured && !new URLSearchParams(location.search).has('notour')) { window.setTimeout(() => { if (step.value < 0 && !zen.value) { step.value = 0 } }, 1400) }
     ;(window as unknown as { __bonsai?: BonsaiGame }).__bonsai = game
     ;(window as unknown as { __bonsaiAudio?: unknown }).__bonsaiAudio = (await import('~/lib/bonsai/audio')).BonsaiAudio
     branchTimer = window.setInterval(() => { if (branchView.value) { drawBranches() } }, 140)
@@ -946,6 +1112,16 @@ async function start () {
 watch(branchView, (on) => { if (on) { zoom.value = -1; note(); nextTick(drawBranches) } })
 watch(() => s.value?.focus, () => { zoom.value = -1; litFor = -2 })
 watch(lang, note)
+// The newest thing that happened shows for a moment at the foot of the picture.
+let toastTimer = 0
+watch(() => s.value?.events.at(-1)?.id, (id, old) => {
+  const e = s.value?.events.at(-1)
+  if (id === undefined || old === undefined || id === old || !e) { return }
+  toast.value = eventText(e)
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => { toast.value = '' }, 3600)
+})
+watch(lang, () => { toast.value = '' })
 // The book on the table opens the guide.
 watch(() => s.value?.guide, (n, old) => { if (n !== undefined && old !== undefined && n > old) { menu.value = 'guide' } })
 watch(() => s.value?.about, (k) => { if (k) { asking.value = false } })
@@ -955,15 +1131,14 @@ onMounted(() => {
   const el = frame.value
   if (!el) { return }
   let saved: string | null = null
-  try { saved = localStorage.getItem('bonsai-lang') } catch { /* default */ }
+  try { saved = localStorage.getItem('bonsai-lang'); notes.value = localStorage.getItem('bonsai-notes') === '1' } catch { /* default */ }
   const page = document.documentElement.lang || ''
   lang.value = saved === 'ja' || saved === 'zh' || saved === 'en' ? saved : page.startsWith('ja') ? 'ja' : page.startsWith('zh') ? 'zh' : 'en'
   ro = new ResizeObserver(() => {
     compact.value = el.clientWidth < 1240
     const was = narrow.value
     narrow.value = el.clientWidth < 760
-    // A small frame starts with the feed folded away.
-    if (narrow.value && !was) { feedOpen.value = false }
+    if (narrow.value !== was) { nextTick(placeRing) }
     game?.resize()
   })
   ro.observe(el)
@@ -985,6 +1160,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   ro?.disconnect(); io?.disconnect()
   window.clearInterval(branchTimer)
+  window.clearTimeout(zenTimer); window.clearTimeout(toastTimer)
   document.removeEventListener('fullscreenchange', onFullChange)
   document.removeEventListener('keydown', onKey)
   document.removeEventListener('keyup', onKeyUp)
@@ -1068,53 +1244,54 @@ kbd {
 }
 .bonsai--keys kbd { display: block; }
 
+/* The name of the tree: one small chip, and the way in to its notes. */
 .bonsai__title {
-  position: absolute; top: 14px; left: 16px; z-index: 2;
-  display: flex; align-items: center; gap: 10px;
-  max-width: calc(100% - 380px);
+  position: absolute; top: 12px; left: 12px; z-index: 3;
+  display: flex; align-items: center; gap: 8px;
+  height: 2.1rem; max-width: calc(100% - 420px); padding: 0 10px 0 3px;
+  background: var(--ink); border: 1px solid var(--line); border-radius: 6px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   font-family: var(--serif);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
-  pointer-events: none;
 }
+.bonsai__title:hover, .bonsai__title--open { background: rgba(40, 32, 24, 0.82); border-color: rgba(243, 234, 216, 0.3); }
 .bonsai__kanji {
-  display: grid; place-items: center;
-  min-width: 2.5rem; height: 2.5rem; padding: 0 0.3rem;
+  display: grid; place-items: center; flex: none;
+  min-width: 1.62rem; height: 1.62rem; padding: 0 0.25rem;
   background: var(--seal); border-radius: 4px;
-  font-size: 1.3rem; line-height: 1; white-space: nowrap;
+  font-size: 0.95rem; line-height: 1; white-space: nowrap;
 }
-.bonsai__names { display: flex; flex-direction: column; min-width: 0; }
-.bonsai__names strong, .bonsai__names em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bonsai__names strong { font-size: 1.15rem; font-weight: 600; letter-spacing: 0.02em; }
-.bonsai__names em { font-size: 0.82rem; opacity: 0.8; }
+.bonsai__title strong { min-width: 0; font-size: 0.98rem; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bonsai__chev { flex: none; font-size: 0.62rem; font-weight: 400; opacity: 0.55; }
+.bonsai__dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #ffb46a; box-shadow: 0 0 0 3px rgba(255, 180, 106, 0.22); }
 
-.bonsai__left { position: absolute; top: 64px; left: 12px; z-index: 2; width: 196px; display: grid; gap: 6px; pointer-events: none; }
-.bonsai__left > * { pointer-events: auto; }
-.meters { padding: 6px 8px; display: grid; gap: 4px; }
-.meters__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
-.meter { display: grid; gap: 2px; min-width: 0; }
-.meter__label { font-size: 9px; line-height: 1; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bonsai__notes { position: absolute; top: 52px; left: 12px; z-index: 3; width: 236px; padding: 10px 12px 11px; display: grid; gap: 9px; }
+.notes__sub { font-family: var(--serif); font-style: italic; font-size: 0.78rem; opacity: 0.8; }
+.meters__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; }
+.meter { display: grid; gap: 3px; min-width: 0; }
+.meter__label { display: flex; justify-content: space-between; font-size: 9.5px; line-height: 1; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; white-space: nowrap; }
+.meter__label b { font-weight: 600; letter-spacing: 0; }
 .meter__bar, .mini { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; display: block; }
 .meter__fill, .mini i { display: block; height: 100%; border-radius: 2px; transition: width 0.4s ease; }
-.bonsai__day { font-size: 0.7rem; opacity: 0.9; display: flex; flex-wrap: wrap; gap: 0 5px; align-items: center; line-height: 1.3; }
+.bonsai__day { font-size: 0.72rem; opacity: 0.9; display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; line-height: 1.3; padding-top: 7px; border-top: 1px solid var(--line); }
 .season { opacity: 0.45; padding: 0 1px; }
 .season:hover { opacity: 0.9; }
 .season--on { opacity: 1; color: #ffd9a0; }
-
-.feed { padding: 5px 8px 7px; font-size: 0.76rem; display: grid; gap: 5px; }
-.feed--shut { padding-bottom: 5px; width: max-content; max-width: 100%; }
-.feed__head { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.7; text-align: left; }
-.feed__head:hover { opacity: 1; }
-.feed__head b { margin-left: auto; font-size: 0.7rem; font-weight: 400; }
-.feed__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--seal); }
-.feed ul { list-style: none; padding: 0; display: grid; gap: 4px; pointer-events: none; }
-.feed li { opacity: 0.5; padding-left: 8px; border-left: 2px solid var(--line); font-size: 0.76rem; line-height: 1.3; }
+.feed { font-size: 0.76rem; display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.feed ul { list-style: none; padding: 0; display: grid; gap: 4px; }
+.feed li { opacity: 0.5; padding-left: 8px; border-left: 2px solid var(--line); line-height: 1.3; }
 .feed li:nth-last-child(2) { opacity: 0.72; }
 .feed li:last-child { opacity: 1; border-left-color: #ffd9a0; }
-.feed__hint { padding: 4px 7px; border-radius: 5px; background: rgba(200, 64, 42, 0.32); font-family: var(--serif); font-size: 0.8rem; }
+.feed__hint { padding: 5px 8px; border-radius: 5px; background: rgba(200, 64, 42, 0.32); font-family: var(--serif); font-size: 0.82rem; }
 .feed__none { opacity: 0.5; }
-.feed-enter-active { transition: all 0.3s ease; }
-.feed-enter-from { opacity: 0 !important; transform: translateY(6px); }
-.bonsai__context { padding: 6px 10px; font-size: 0.78rem; border-left: 3px solid #ffd9a0; pointer-events: none !important; }
+
+/* One line at the foot of the picture, and nothing else in the way. */
+.bonsai__line {
+  position: absolute; left: 50%; bottom: 62px; z-index: 2; transform: translateX(-50%);
+  max-width: min(560px, calc(100% - 40px)); padding: 5px 14px;
+  background: rgba(18, 15, 11, 0.72); border: 1px solid var(--line); border-radius: 999px;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  font-size: 0.78rem; text-align: center; pointer-events: none;
+}
 
 .bonsai__corner { position: absolute; top: 14px; right: 16px; z-index: 2; display: flex; gap: 6px; }
 .icon, .langs {
@@ -1286,7 +1463,7 @@ kbd {
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
 /* Walking about: only the views stay; a line of help and a pad for fingers. */
-.bonsai--walk .bonsai__title, .bonsai--walk .meters, .bonsai--walk .feed, .bonsai--walk .strip,
+.bonsai--walk .bonsai__title, .bonsai--walk .bonsai__notes, .bonsai--walk .strip,
 .bonsai--walk .tools, .bonsai--walk .acts, .bonsai--walk .branch { display: none; }
 .walk__help { position: absolute; top: 14px; left: 12px; max-width: calc(100% - 320px); padding: 6px 10px; font-size: 0.76rem; pointer-events: none; }
 .walk__pad { position: absolute; right: 12px; bottom: 62px; z-index: 3; display: none; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 4px; touch-action: none; }
@@ -1328,8 +1505,6 @@ kbd {
 .bonsai--compact .dock__b b { font-size: 0.62rem; }
 .bonsai--compact kbd { display: none !important; }
 .bonsai--compact .icon i { display: none; }
-.bonsai--compact .bonsai__left { top: 58px; width: 172px; }
-.bonsai--compact .bonsai__title { max-width: calc(100% - 300px); }
 .bonsai--compact .bonsai__pop { bottom: 50px; max-height: calc(100% - 106px); }
 .bonsai--compact .strip { bottom: 49px; }
 .bonsai--compact .walk__pad { bottom: 52px; }
@@ -1351,20 +1526,7 @@ kbd {
 .bonsai--narrow .tools { right: 6px; }
 .bonsai--narrow .views .dock__b, .bonsai--narrow .tools .dock__b { width: 34px; height: 33px; min-width: 0; padding: 0; }
 .bonsai--narrow .strip { display: none; }
-.bonsai--narrow .bonsai__names em { display: none; }
-.bonsai--narrow .bonsai__title { top: 50px; left: 8px; max-width: calc(100% - 16px); gap: 7px; }
-.bonsai--narrow .bonsai__kanji { min-width: 1.9rem; height: 1.9rem; font-size: 1rem; }
-.bonsai--narrow .bonsai__names strong { font-size: 0.95rem; }
 .bonsai--narrow .bonsai__corner { top: 8px; right: 8px; gap: 4px; }
-.bonsai--narrow .bonsai__left { top: 88px; left: 8px; width: 132px; gap: 4px; }
-.bonsai--narrow .meters { padding: 5px 6px; gap: 3px; }
-.bonsai--narrow .meters__grid { gap: 3px 6px; }
-.bonsai--narrow .meter__label { font-size: 8px; }
-.bonsai--narrow .meter__bar { height: 3px; }
-.bonsai--narrow .bonsai__day { font-size: 0.66rem; }
-.bonsai--narrow .feed, .bonsai--narrow .bonsai__context { font-size: 0.7rem; }
-.bonsai--narrow .feed li:not(:last-child) { display: none; }
-.bonsai--narrow .bonsai__context { width: max-content; max-width: min(260px, calc(100vw - 70px)); }
 .bonsai--narrow .bonsai__pop { left: 6px; right: 6px; width: auto; bottom: 48px; max-height: calc(100% - 100px); z-index: 5; }
 .bonsai--narrow .branch { top: 88px; right: 50px; width: min(230px, calc(100% - 100px)); }
 .bonsai--narrow .walk__help { top: 50px; left: 8px; max-width: calc(100% - 16px); }
@@ -1372,6 +1534,87 @@ kbd {
 .bonsai--narrow .candidate { grid-template-columns: 110px 1fr; }
 .bonsai--narrow .stat__grid, .bonsai--narrow .stat__year { grid-template-columns: 1fr 1fr; }
 .bonsai--narrow .keys { grid-template-columns: 1fr; }
+.bonsai--compact .bonsai__title { max-width: calc(100% - 330px); }
+.bonsai--compact .bonsai__line { bottom: 52px; }
+.bonsai--narrow .bonsai__title { top: 46px; left: 8px; height: 1.9rem; max-width: calc(100% - 16px); gap: 6px; }
+.bonsai--narrow .bonsai__kanji { min-width: 1.42rem; height: 1.42rem; font-size: 0.82rem; }
+.bonsai--narrow .bonsai__title strong { font-size: 0.86rem; }
+.bonsai--narrow .bonsai__notes { top: 82px; left: 8px; width: min(236px, calc(100% - 60px)); }
+.bonsai--narrow .bonsai__line { bottom: 50px; max-width: calc(100% - 104px); font-size: 0.72rem; padding: 4px 10px; border-radius: 10px; }
+.bonsai--narrow .icon--zen { font-size: 0.8rem; }
+
+/* A code is something to copy: set in a plain face, and selectable. */
+.code { display: flex; align-items: center; gap: 8px; font-size: 0.74rem; }
+.code > span { opacity: 0.65; white-space: nowrap; }
+.code code { flex: 1; min-width: 0; padding: 3px 7px; border-radius: 4px; background: rgba(0, 0, 0, 0.35); font: 0.74rem ui-monospace, Menlo, monospace; color: #ffd9a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; -webkit-user-select: all; }
+.code button { padding: 3px 9px; border: 1px solid var(--line); border-radius: 5px; font-size: 0.72rem; white-space: nowrap; }
+.code button:hover:not(:disabled) { background: rgba(243, 234, 216, 0.14); }
+.code button:disabled { opacity: 0.4; }
+.code__field { flex: 1; min-width: 0; padding: 4px 7px; border-radius: 4px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.35); color: var(--paper); font: 0.74rem ui-monospace, Menlo, monospace; }
+.code__field--bad { border-color: #d06a4c; }
+.btnb--sure { background: var(--seal) !important; border-color: transparent !important; }
+
+/* The tour: a card of paper at the foot of the picture, and a ring round what it speaks of. */
+.tour {
+  position: absolute; left: 50%; bottom: 70px; z-index: 8; transform: translateX(-50%);
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 16px;
+  width: min(540px, calc(100% - 24px)); padding: 18px 20px 14px;
+  background: #f1e7d3; color: #2b231a; border-radius: 5px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(43, 35, 26, 0.12), inset 0 0 60px rgba(160, 120, 60, 0.12);
+  font-family: var(--serif); user-select: text; -webkit-user-select: text;
+}
+.tour--first { width: min(500px, calc(100% - 24px)); padding: 22px 22px 16px; }
+.tour__seal { grid-row: 1; align-self: start; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; background: var(--seal); color: #f6eedd; border-radius: 4px; font-size: 1.35rem; }
+.tour__body { display: grid; gap: 6px; }
+.tour h3 { font-size: 1.18rem; font-weight: 600; letter-spacing: 0.01em; }
+.tour p { font-size: 0.95rem; line-height: 1.6; }
+.tour__again { font-size: 0.8rem !important; opacity: 0.6; font-style: italic; }
+.tour footer { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(43, 35, 26, 0.14); font-family: Montserrat, system-ui, sans-serif; }
+.tour footer > :first-child { margin-right: auto; }
+.tour__quiet { padding: 6px 8px; font-size: 0.78rem; opacity: 0.6; border-radius: 5px; }
+.tour__quiet:hover { opacity: 1; background: rgba(43, 35, 26, 0.08); }
+.tour__go { padding: 8px 16px; border-radius: 5px; background: var(--seal); color: #f6eedd !important; font-size: 0.85rem; font-weight: 600; letter-spacing: 0.02em; }
+.tour__go:hover { filter: brightness(1.1); }
+.tour__dots { display: flex; gap: 4px; margin-right: 4px; }
+.tour__dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(43, 35, 26, 0.2); }
+.tour__dots .tour__dot--on { background: var(--seal); transform: scale(1.4); }
+.tour__ring {
+  position: absolute; z-index: 7; pointer-events: none; border: 2px solid #ffd9a0; border-radius: 10px;
+  box-shadow: 0 0 0 4px rgba(255, 217, 160, 0.18), 0 0 26px rgba(255, 217, 160, 0.55);
+  animation: ring 1.8s ease-in-out infinite; transition: all 0.45s ease;
+}
+@keyframes ring { 50% { box-shadow: 0 0 0 9px rgba(255, 217, 160, 0.05), 0 0 34px rgba(255, 217, 160, 0.3); } }
+.rise-enter-active { transition: opacity 0.35s ease 0.1s, margin 0.35s ease 0.1s; }
+.rise-leave-active { transition: opacity 0.12s ease; position: absolute; }
+.rise-enter-from { opacity: 0; margin-bottom: -10px; }
+.rise-leave-to { opacity: 0; }
+.bonsai--tour .bonsai__line { display: none; }
+.bonsai--narrow .tour { bottom: 52px; padding: 14px 14px 10px; gap: 4px 12px; }
+.bonsai--narrow .tour__seal { width: 2rem; height: 2rem; font-size: 1.1rem; }
+.bonsai--narrow .tour h3 { font-size: 1.05rem; }
+.bonsai--narrow .tour p { font-size: 0.88rem; line-height: 1.5; }
+.bonsai--narrow .tour__dots { display: none; }
+
+/* Zen: the room and nothing else. The way back waits at the edge of the frame. */
+.bonsai--zen .bonsai__title, .bonsai--zen .bonsai__notes, .bonsai--zen .bonsai__corner, .bonsai--zen .bonsai__bar,
+.bonsai--zen .strip, .bonsai--zen .bonsai__pop, .bonsai--zen .branch, .bonsai--zen .bonsai__line, .bonsai--zen .walk__help { display: none !important; }
+.zen__back {
+  position: absolute; right: 14px; bottom: 14px; z-index: 5;
+  display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px;
+  background: var(--ink); border: 1px solid var(--line); border-radius: 999px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: 0.78rem; opacity: 0; transition: opacity 0.35s ease;
+}
+.zen__back span { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--seal); font-family: var(--serif); font-size: 0.85rem; }
+.bonsai--edge .zen__back, .zen__back:hover, .zen__back:focus-visible { opacity: 1; }
+@media (hover: none) { .zen__back { opacity: 0.45; } }
+.zen__note {
+  position: absolute; left: 50%; top: 18px; z-index: 5; transform: translateX(-50%);
+  max-width: calc(100% - 32px); padding: 6px 16px; border-radius: 999px;
+  background: rgba(18, 15, 11, 0.72); border: 1px solid var(--line); font-size: 0.8rem; text-align: center; pointer-events: none;
+}
+.bonsai--zen .walk__pad { bottom: 14px; right: auto; left: 14px; }
+
 @media (max-width: 620px) {
   .bonsai { aspect-ratio: 3 / 4; }
   .bonsai--full { aspect-ratio: auto; }
