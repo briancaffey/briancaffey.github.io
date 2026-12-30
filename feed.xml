@@ -6,7 +6,21 @@
     <atom:link href="https://briancaffey.github.io/feed.xml" rel="self" type="application/rss+xml" />
     <description>Brian Caffey writes about software engineering, AI and other fun things.</description>
     <language>en</language>
-    <lastBuildDate>Sun, 06 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>The Late Poppy Bloom: how Claude made an eight-episode animated rom-com in one evening</title>
+      <link>https://briancaffey.github.io/2026/12/29/how-claude-made-the-late-poppy-bloom</link>
+      <guid isPermaLink="true">https://briancaffey.github.io/2026/12/29/how-claude-made-the-late-poppy-bloom</guid>
+      <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Claude wrote, directed and edited a romantic comedy about Death and a florist who is late for everything, using open models on computers at home. How it was done from first idea to final cut, how you check a film you cannot watch or hear, where four hours and 21 minutes went, and a prompt to make your own.</description>
+      <category>ai</category>
+      <category>video</category>
+      <category>claude</category>
+      <category>inference-club</category>
+      <category>local-inference</category>
+      <category>flux</category>
+      <category>tts</category>
+    </item>
     <item>
       <title>A bonsai simulator in Three.js</title>
       <link>https://briancaffey.github.io/2026/12/06/bonsai-simulator-threejs</link>
